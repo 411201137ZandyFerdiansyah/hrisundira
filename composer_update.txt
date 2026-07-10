@@ -1,0 +1,14 @@
+Tambahkan package berikut ke composer.json untuk watermark:
+
+{
+    "require": {
+        "intervention/image": "^2.7",
+        "guzzlehttp/guzzle": "^7.0"
+    }
+}
+
+Jalankan:
+composer require intervention/image guzzlehttp/guzzle
+
+Publish config:
+php artisan vendor:publish --provider="Intervention\Image\ImageServiceProviderLaravelRecent"

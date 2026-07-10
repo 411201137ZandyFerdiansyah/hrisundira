@@ -1,0 +1,44 @@
+-- Update koordinat kampus yang lebih akurat
+-- Jalankan SQL ini di phpMyAdmin
+
+-- Update Kampus Tanjung Duren (koordinat lebih akurat)
+UPDATE lokasi_kantor SET 
+    latitude = -6.175392,
+    longitude = 106.795956,
+    alamat_lengkap = 'Jl. Tanjung Duren Raya No. 4, Grogol Petamburan, Jakarta Barat, DKI Jakarta'
+WHERE nama_lokasi = 'Kampus Tanjung Duren';
+
+-- Update zones untuk Kampus Tanjung Duren
+UPDATE geofencing_zones SET 
+    latitude = -6.175392,
+    longitude = 106.795956
+WHERE lokasi_kantor_id = 1;
+
+-- Update Kampus Cibubur (koordinat lebih akurat)
+UPDATE lokasi_kantor SET 
+    latitude = -6.393200,
+    longitude = 106.904900,
+    alamat_lengkap = 'Jl. Alternatif Cibubur KM 4, Cileungsi, Bogor, Jawa Barat'
+WHERE nama_lokasi = 'Kampus Cibubur';
+
+-- Update zones untuk Kampus Cibubur
+UPDATE geofencing_zones SET 
+    latitude = -6.393200,
+    longitude = 106.904900
+WHERE lokasi_kantor_id = 2;
+
+-- Update Kampus Greenville (koordinat lebih akurat)
+UPDATE lokasi_kantor SET 
+    latitude = -6.180500,
+    longitude = 106.770200,
+    alamat_lengkap = 'Jl. Greenville Blok A No. 15, Jakarta Barat, DKI Jakarta'
+WHERE nama_lokasi = 'Kampus Greenville';
+
+-- Update zones untuk Kampus Greenville
+UPDATE geofencing_zones SET 
+    latitude = -6.180500,
+    longitude = 106.770200
+WHERE lokasi_kantor_id = 3;
+
+-- Cek hasil update
+SELECT nama_lokasi, latitude, longitude, alamat_lengkap FROM lokasi_kantor;

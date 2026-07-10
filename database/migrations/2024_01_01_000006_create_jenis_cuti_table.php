@@ -1,0 +1,27 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('jenis_cuti', function (Blueprint $table) {
+            $table->id();
+            $table->string('nama_cuti');
+            $table->integer('max_hari_pertahun')->default(12);
+            $table->boolean('perlu_dokumen')->default(false);
+            $table->boolean('potong_gaji')->default(false);
+            $table->text('keterangan')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('jenis_cuti');
+    }
+};

@@ -1,0 +1,15 @@
+Error karena PHP extension GD belum diaktifkan. Solusi:
+
+1. Buka XAMPP Control Panel
+2. Klik "Config" di Apache
+3. Pilih "php.ini"
+4. Cari baris: ;extension=gd
+5. Hapus titik koma: extension=gd
+6. Save dan restart Apache
+
+Atau via terminal:
+php --ini
+# Edit file php.ini yang ditampilkan
+
+Setelah GD aktif, jalankan:
+composer require intervention/image:^3.0

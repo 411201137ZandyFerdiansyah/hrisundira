@@ -1,0 +1,33 @@
+-- Jalankan SQL ini di phpMyAdmin untuk assign karyawan ke lokasi kampus Tanjung Duren
+
+-- Assign semua karyawan aktif ke Kampus Tanjung Duren
+INSERT INTO geofencing_assignments (
+    karyawan_id, 
+    lokasi_kantor_id, 
+    tanggal_mulai, 
+    status_assignment, 
+    approved_by, 
+    approved_at,
+    created_at,
+    updated_at
+)
+SELECT 
+    k.id as karyawan_id,
+    1 as lokasi_kantor_id, -- ID Kampus Tanjung Duren
+    CURDATE() as tanggal_mulai,
+    'active' as status_assignment,
+    1 as approved_by, -- Admin user ID (sesuaikan)
+    NOW() as approved_at,
+    NOW() as created_at,
+    NOW() as updated_at
+FROM karyawan k 
+WHERE k.status_aktif = 'aktif'
+AND k.id NOT IN (
+    SELECT ga.karyawan_id 
+    FROM geofencing_assignments ga 
+    WHERE ga.status_assignment = 'active' 
+    AND (ga.tanggal_selesai IS NULL OR ga.tanggal_selesai >= CURDATE())
+);
+
+-- Cek hasil assignment
+SELECT COUNT(*) as total_assigned FROM geofencing_assignments WHERE status_assignment = 'active';

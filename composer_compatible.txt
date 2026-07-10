@@ -1,0 +1,9 @@
+Untuk PHP 8.2, gunakan versi Intervention Image yang compatible:
+
+composer require intervention/image:^3.0 guzzlehttp/guzzle:^7.0
+
+Atau lebih spesifik:
+composer require intervention/image:3.7.0 guzzlehttp/guzzle:7.8.0
+
+Jika masih error, coba versi lebih lama:
+composer require intervention/image:2.7 guzzlehttp/guzzle:7.0

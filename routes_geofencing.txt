@@ -1,0 +1,52 @@
+// Tambahkan ke routes/web.php
+
+// Geofencing Management Routes
+Route::prefix('geofencing')->name('geofencing.')->middleware(['auth'])->group(function () {
+    
+    // Lokasi Kantor Management
+    Route::prefix('lokasi')->name('lokasi.')->group(function () {
+        Route::get('/', [GeofencingController::class, 'lokasiIndex'])->name('index');
+        Route::get('/create', [GeofencingController::class, 'lokasiCreate'])->name('create');
+        Route::post('/', [GeofencingController::class, 'lokasiStore'])->name('store');
+        Route::get('/{lokasi}/edit', [GeofencingController::class, 'lokasiEdit'])->name('edit');
+        Route::put('/{lokasi}', [GeofencingController::class, 'lokasiUpdate'])->name('update');
+        Route::delete('/{lokasi}', [GeofencingController::class, 'lokasiDestroy'])->name('destroy');
+    });
+
+    // Geofencing Zones Management
+    Route::prefix('zone')->name('zone.')->group(function () {
+        Route::get('/', [GeofencingController::class, 'zoneIndex'])->name('index');
+        Route::get('/create', [GeofencingController::class, 'zoneCreate'])->name('create');
+        Route::post('/', [GeofencingController::class, 'zoneStore'])->name('store');
+        Route::get('/{zone}/edit', [GeofencingController::class, 'zoneEdit'])->name('edit');
+        Route::put('/{zone}', [GeofencingController::class, 'zoneUpdate'])->name('update');
+        Route::delete('/{zone}', [GeofencingController::class, 'zoneDestroy'])->name('destroy');
+    });
+
+    // Karyawan Assignment Management
+    Route::prefix('assignment')->name('assignment.')->group(function () {
+        Route::get('/', [GeofencingController::class, 'assignmentIndex'])->name('index');
+        Route::get('/create', [GeofencingController::class, 'assignmentCreate'])->name('create');
+        Route::post('/', [GeofencingController::class, 'assignmentStore'])->name('store');
+        Route::get('/{assignment}/edit', [GeofencingController::class, 'assignmentEdit'])->name('edit');
+        Route::put('/{assignment}', [GeofencingController::class, 'assignmentUpdate'])->name('update');
+    });
+
+    // Setup Kerja Fleksibel (WFH/WFA/Dinas Luar)
+    Route::prefix('fleksibel')->name('fleksibel.')->group(function () {
+        Route::get('/', [GeofencingController::class, 'fleksibelIndex'])->name('index');
+        Route::get('/create', [GeofencingController::class, 'fleksibelCreate'])->name('create');
+        Route::post('/', [GeofencingController::class, 'fleksibelStore'])->name('store');
+    });
+
+    // Logs & Reports
+    Route::get('/logs', [GeofencingController::class, 'logs'])->name('logs');
+    Route::get('/reports', [GeofencingController::class, 'reports'])->name('reports');
+    Route::get('/stats/{karyawanId}', [GeofencingController::class, 'karyawanStats'])->name('stats');
+
+    // API Routes
+    Route::prefix('api')->name('api.')->group(function () {
+        Route::get('/nearby-zones', [GeofencingController::class, 'apiGetNearbyZones'])->name('nearby-zones');
+        Route::post('/validate-location', [GeofencingController::class, 'apiValidateLocation'])->name('validate-location');
+    });
+});

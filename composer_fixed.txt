@@ -1,0 +1,13 @@
+Solusi conflict dependencies untuk Laravel 12:
+
+# Opsi 1: Gunakan versi yang compatible dengan Laravel 12
+composer require intervention/image:^3.0
+
+# Opsi 2: Install tanpa Guzzle (sudah ada di Laravel)
+composer require intervention/image:^3.0
+
+# Opsi 3: Jika masih error, coba versi spesifik
+composer require intervention/image:3.5.0
+
+# Laravel 12 sudah include guzzlehttp/guzzle ^7.8.2
+# Tidak perlu install Guzzle secara manual

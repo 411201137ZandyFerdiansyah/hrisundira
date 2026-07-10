@@ -1,0 +1,7 @@
+Jalankan perintah berikut di terminal/XAMPP Shell:
+
+cd "c:\xampp\htdocs\APK HRD"
+php artisan migrate
+
+Jika ada error foreign key, jalankan:
+php artisan migrate --force
