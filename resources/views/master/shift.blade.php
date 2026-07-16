@@ -19,6 +19,7 @@
                     <div class="p-2 rounded bg-primary bg-opacity-10"><i class="fa-solid fa-clock text-primary"></i></div>
                     <span class="badge bg-{{ $s->is_active ? 'success' : 'secondary' }}">{{ $s->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                 </div>
+                <small class="text-muted">Kode: <strong>{{ $s->kode_shift }}</strong></small>
                 <h6 class="fw-bold">{{ $s->nama_shift }}</h6>
                 <div class="d-flex gap-3 text-muted" style="font-size:0.85rem;">
                     <span><i class="fa-solid fa-arrow-right me-1 text-success"></i>Masuk: <strong>{{ $s->jam_masuk }}</strong></span>
@@ -28,7 +29,7 @@
                 <small class="text-muted">Batas maks: {{ $s->batas_terlambat ?? 120 }} menit — masuk setelah <strong>{{ \Carbon\Carbon::parse($s->jam_masuk)->addMinutes($s->batas_terlambat ?? 120)->format('H:i') }}</strong> = potong 100% tunjangan</small>
             </div>
             <div class="card-footer bg-transparent d-flex gap-2">
-                <button class="btn btn-sm btn-outline-warning flex-fill" onclick="editShift({{ $s->id }}, '{{ $s->nama_shift }}', '{{ $s->jam_masuk }}', '{{ $s->jam_keluar }}', {{ $s->toleransi_terlambat }}, {{ $s->batas_terlambat ?? 120 }}, {{ $s->is_active ? 1 : 0 }})">
+                <button class="btn btn-sm btn-outline-warning flex-fill" onclick="editShift({{ $s->id }}, '{{ $s->kode_shift }}', '{{ $s->nama_shift }}', '{{ $s->jam_masuk }}', '{{ $s->jam_keluar }}', {{ $s->toleransi_terlambat }}, {{ $s->batas_terlambat ?? 120 }}, {{ $s->is_active ? 1 : 0 }})">
                     <i class="fa-solid fa-pen me-1"></i>Edit
                 </button>
                 <form action="{{ route('master.shift.destroy', $s) }}" method="POST" onsubmit="return confirm('Hapus?')">
@@ -48,6 +49,7 @@
         <div class="modal-content">
             <div class="modal-header"><h6 class="modal-title fw-bold">Tambah Shift Kerja</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
+                <div class="mb-3"><label class="form-label">Kode Shift *</label><input type="text" name="kode_shift" class="form-control" required placeholder="SHIFT1, SHIFT2..."></div>
                 <div class="mb-3"><label class="form-label">Nama Shift *</label><input type="text" name="nama_shift" class="form-control" required placeholder="Shift Pagi, Shift Sore..."></div>
                 <div class="row g-3">
                     <div class="col-6"><label class="form-label">Jam Masuk *</label><input type="time" name="jam_masuk" class="form-control" required></div>
@@ -66,6 +68,7 @@
         <div class="modal-content">
             <div class="modal-header"><h6 class="modal-title fw-bold">Edit Shift Kerja</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
+                <div class="mb-3"><label class="form-label">Kode Shift *</label><input type="text" name="kode_shift" id="e_kode" class="form-control" required></div>
                 <div class="mb-3"><label class="form-label">Nama Shift *</label><input type="text" name="nama_shift" id="e_nama" class="form-control" required></div>
                 <div class="row g-3">
                     <div class="col-6"><label class="form-label">Jam Masuk</label><input type="time" name="jam_masuk" id="e_masuk" class="form-control"></div>
@@ -82,8 +85,9 @@
 @endsection
 @push('scripts')
 <script>
-function editShift(id, nama, masuk, keluar, tol, batas, active) {
+function editShift(id, kode, nama, masuk, keluar, tol, batas, active) {
     document.getElementById('editForm').action = `/master/shift/${id}`;
+    document.getElementById('e_kode').value = kode;
     document.getElementById('e_nama').value = nama;
     document.getElementById('e_masuk').value = masuk;
     document.getElementById('e_keluar').value = keluar;

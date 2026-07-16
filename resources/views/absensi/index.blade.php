@@ -2,9 +2,92 @@
 @section('title', 'Absensi')
 @section('page-title', 'Manajemen Absensi')
 
+@push('styles')
+<style>
+.pagination-modern .page-link {
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    margin: 0 2px;
+    color: #667eea;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+.pagination-modern .page-link:hover {
+    background-color: #f8f9ff;
+    color: #667eea;
+    border-color: #667eea;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+}
+.pagination-modern .page-item.active .page-link {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    z-index: 2;
+}
+.pagination-modern .page-item.disabled .page-link {
+    background-color: #f8f9fa;
+    color: #6c757d;
+    border-color: #dee2e6;
+}
+.pagination-modern .page-item.selected .page-link {
+    background-color: #ffc107;
+    color: #000;
+    border-color: #ffc107;
+    animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(255, 193, 7, 0); }
+}
+.pagination-info {
+    color: #6c757d;
+    font-size: 0.875rem;
+}
+.pagination-confirm-btn {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 0.5rem 1.25rem;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    display: none;
+}
+.pagination-confirm-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+.pagination-confirm-btn.show {
+    display: inline-flex;
+    align-items: center;
+}
+.pagination-loading {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.9);
+    padding: 1rem 2rem;
+    border-radius: 12px;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+}
+.pagination-loading.show {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+</style>
+@endpush
+
 @section('content')
 <!-- Quick Check-In/Out for employees -->
-@if(auth()->user()->isKaryawan() && auth()->user()->karyawan)
+@if(auth()->user()->isKaryawanOrStaffOrAtasan() && auth()->user()->karyawan)
 @php
     $myAbsensiToday = \App\Models\Absensi::where('karyawan_id', auth()->user()->karyawan->id)->whereDate('tanggal', today())->first();
 @endphp
@@ -104,7 +187,7 @@
         <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#timesheetModal">
             <i class="fa-solid fa-file-excel me-1"></i>Download Timesheet
         </button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importModal">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importModalabsensi">
             <i class="fa-solid fa-file-arrow-up me-1"></i>Import CSV
         </button>
         <a href="{{ route('absensi.create') }}" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i>Input Manual</a>
@@ -241,13 +324,46 @@
         </table>
     </div>
     @if($absensi->hasPages())
-    <div class="card-footer">{{ $absensi->links() }}</div>
+    <div class="card-footer border-0 bg-white position-relative">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="pagination-info">
+                <i class="fa-solid fa-file-lines me-2"></i>
+                Menampilkan {{ $absensi->firstItem() }}–{{ $absensi->lastItem() }} dari {{ $absensi->total() }} data
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <nav>
+                    {{ $absensi->appends(request()->query())->links('vendor.pagination.bootstrap-5') }}
+                </nav>
+                <button type="button" class="pagination-confirm-btn" id="paginationConfirmBtn">
+                    <i class="fa-solid fa-arrow-right me-2"></i>Tampilkan Halaman
+                </button>
+            </div>
+        </div>
+        <div class="pagination-loading" id="paginationLoading">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <span class="fw-semibold">Memuat halaman...</span>
+        </div>
+    </div>
     @endif
 </div>
 
 @php
     $shift_list = \App\Models\ShiftKerja::where('is_active', true)->get();
-    $karyawan_list = \App\Models\Karyawan::where('status_aktif', 'aktif')->orderBy('nama_lengkap')->get();
+    
+    // Filter karyawan to exclude dosen tetap and structural roles
+    // Only show: Kepala Sub Bagian, Staff, and Karyawan
+    $structuralRoles = ['dosen_tetap', 'kepala_bagian', 'kepala_biro', 'direktur', 
+                       'ketua_prodi', 'sekretaris_prodi', 'kepala_lab', 'kepala_pusat',
+                       'dekan', 'wakil_rektor', 'sekretaris_rektor', 'rektor'];
+    
+    $karyawan_list = \App\Models\Karyawan::where('status_aktif', 'aktif')
+        ->whereHas('user', function($query) use ($structuralRoles) {
+            $query->whereNotIn('role', $structuralRoles);
+        })
+        ->orderBy('nama_lengkap')
+        ->get();
 @endphp
 
 @include('absensi.jadwal-inline')
@@ -308,73 +424,16 @@
 </div>
 
 
-<!-- Import CSV Modal -->
-<div class="modal fade" id="importModal" tabindex="-1">
-    <div class="modal-dialog modal-md">
-        <div class="modal-content">
-            <div class="modal-header" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">
-                <h6 class="modal-title fw-bold text-white">
-                    <i class="fa-solid fa-file-arrow-up me-2"></i>Import Absensi via CSV
-                </h6>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-
-                <div class="alert alert-info py-2 mb-3" style="font-size:0.85rem;">
-                    <i class="fa-solid fa-circle-info me-1"></i>
-                    <strong>Cara Pakai:</strong>
-                    <ol class="mb-0 mt-1 ps-3">
-                        <li>Download template → isi data absensi di Excel/Google Sheets</li>
-                        <li>Simpan sebagai <strong>.CSV</strong> → Upload di sini</li>
-                        <li>Data yang sudah ada akan di-<em>update</em>, data baru akan di-<em>insert</em></li>
-                    </ol>
-                </div>
-
-                {{-- Download Template --}}
-                <div class="mb-3 p-3 rounded" style="background:#f0fdf4;border:1px solid #bbf7d0;">
-                    <div class="fw-semibold small mb-2"><i class="fa-solid fa-download me-1 text-success"></i>Langkah 1: Download Template</div>
-                    <form action="{{ route('absensi.template.download') }}" method="GET" class="d-flex gap-2 align-items-end">
-                        <div>
-                            <label class="form-label small text-muted mb-1">Tanggal (opsional, untuk pre-fill)</label>
-                            <input type="date" name="tanggal" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}">
-                        </div>
-                        <button type="submit" class="btn btn-success btn-sm">
-                            <i class="fa-solid fa-file-csv me-1"></i>Download Template CSV
-                        </button>
-                    </form>
-                    <div class="mt-2" style="font-size:0.78rem;" class="text-muted">
-                        Template berisi daftar semua karyawan aktif. Kolom: <code>nip, nama_karyawan, tanggal, jam_masuk, jam_keluar, status, keterangan</code>
-                    </div>
-                </div>
-
-                {{-- Upload CSV --}}
-                <div class="p-3 rounded" style="background:#faf5ff;border:1px solid #ddd6fe;">
-                    <div class="fw-semibold small mb-2"><i class="fa-solid fa-upload me-1 text-purple" style="color:#7c3aed;"></i>Langkah 2: Upload CSV yang sudah diisi</div>
-                    <form action="{{ route('absensi.import') }}" method="POST" enctype="multipart/form-data">
-                        @csrf
-                        <div class="mb-2">
-                            <input type="file" name="file_csv" class="form-control form-control-sm" accept=".csv,.txt" required>
-                            <div class="form-text">Maksimal 2MB. Format: .csv</div>
-                        </div>
-                        <div class="p-2 rounded mb-2" style="background:#fef9c3;border:1px solid #fde047;font-size:0.78rem;">
-                            <strong>Status valid:</strong> hadir, terlambat, alpha, izin, sakit, libur, cuti<br>
-                            <strong>Format jam:</strong> HH:MM (contoh: 08:00, 17:00)<br>
-                            <strong>Format tanggal:</strong> YYYY-MM-DD (contoh: {{ now()->format('Y-m-d') }})
-                        </div>
-                        <button type="submit" class="btn btn-primary btn-sm w-100">
-                            <i class="fa-solid fa-file-import me-1"></i>Import Sekarang
-                        </button>
-                    </form>
-                </div>
-
-            </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
-            </div>
-        </div>
-    </div>
-</div>
-@endif
+<!-- Standardized Import Modal -->
+@include('components.import-modal', [
+    'title' => 'Import Absensi',
+    'routeImport' => route('absensi.import'),
+    'routeTemplate' => route('absensi.template.download'),
+    'templateName' => 'Absensi',
+    'maxSize' => 2,
+    'acceptedFormats' => '.csv,.txt',
+    'module' => 'absensi'
+])
 
 {{-- Tampilkan error detail dari import --}}
 @if(session('import_errors'))
@@ -388,5 +447,80 @@
     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
 </div>
 @endif
+
+<script>
+// Pagination Select-Then-Confirm UX
+let selectedPageUrl = null;
+let selectedPage = null;
+
+$(document).on('click', '[data-page-link]', function(e) {
+    e.preventDefault();
+    const $link = $(this);
+    const page = $link.data('page');
+    const url = $link.attr('href');
+
+    // Remove previous selection
+    $('.pagination-modern .page-item').removeClass('selected');
+    $('.pagination-modern .page-link').removeClass('selected');
+
+    // Add selection to clicked page
+    $link.closest('.page-item').addClass('selected');
+    $link.addClass('selected');
+
+    // Store selection
+    selectedPageUrl = url;
+    selectedPage = page;
+
+    // Show confirm button
+    const $wrapper = $link.closest('.card-footer');
+    $wrapper.find('.pagination-confirm-btn').addClass('show');
+
+    // Show toast notification
+    const toast = bootstrap.Toast.getOrCreateInstance(document.getElementById('paginationToast'));
+    if (toast) {
+        document.getElementById('paginationToastMessage').textContent = `Halaman ${page} dipilih. Klik "Tampilkan Halaman" untuk berpindah.`;
+        toast.show();
+    }
+});
+
+// Confirm button click handler
+$('#paginationConfirmBtn').on('click', function() {
+    if (selectedPageUrl) {
+        // Show loading
+        $('#paginationLoading').addClass('show');
+
+        // Navigate after short delay
+        setTimeout(function() {
+            window.location.href = selectedPageUrl;
+        }, 300);
+    }
+});
+
+// Reset selection when clicking elsewhere
+$(document).on('click', function(e) {
+    if (!$(e.target).closest('[data-page-link]').length &&
+        !$(e.target).closest('.pagination-confirm-btn').length) {
+        $('.pagination-modern .page-item').removeClass('selected');
+        $('.pagination-modern .page-link').removeClass('selected');
+        $('.pagination-confirm-btn').removeClass('show');
+        selectedPageUrl = null;
+        selectedPage = null;
+    }
+});
+</script>
+
+<!-- Toast Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+    <div id="paginationToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-header bg-primary text-white">
+            <i class="fa-solid fa-info-circle me-2"></i>
+            <strong class="me-auto">Info Pagination</strong>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body" id="paginationToastMessage">
+            Halaman dipilih.
+        </div>
+    </div>
+</div>
 
 @endsection

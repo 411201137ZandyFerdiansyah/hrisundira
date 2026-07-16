@@ -8,6 +8,7 @@ use App\Models\Jabatan;
 use App\Models\ShiftKerja;
 use App\Models\JenisCuti;
 use App\Models\User;
+use App\Models\Karyawan;
 use Illuminate\Http\Request;
 
 class DepartemenController extends Controller
@@ -218,18 +219,166 @@ class DepartemenController extends Controller
 
     public function pengguna()
     {
-        $users = User::with('karyawan')->orderBy('name')->paginate(20);
-        return view('master.pengguna', compact('users'));
+        $users = User::with('karyawan.jabatan')->orderBy('name')->get();
+        
+        // Get available karyawan (those without user accounts)
+        $availableKaryawan = Karyawan::where('status_aktif', 'aktif')
+            ->whereDoesntHave('user')
+            ->orderBy('nama_lengkap')
+            ->get();
+        
+        return view('master.pengguna', compact('users', 'availableKaryawan'));
     }
 
     public function updatePengguna(Request $request, User $user)
     {
+        \Log::info("=== UPDATE PENGGUNA START ===");
+        \Log::info("Request data:", $request->all());
+        \Log::info("User ID: {$user->id}");
+        \Log::info("User before update:", $user->toArray());
+
         $validRoles = array_merge(array_keys(User::getRoleOptions()), ['superadmin']);
         $request->validate([
-            'role'      => 'required|in:' . implode(',', $validRoles),
-            'is_active' => 'boolean',
+            'role'        => 'required|in:' . implode(',', $validRoles),
+            'is_active'   => 'boolean',
+            'karyawan_id' => 'nullable|exists:karyawan,id',
         ]);
-        $user->update($request->only(['role', 'is_active']));
-        return back()->with('success', 'Data pengguna berhasil diperbarui.');
+
+        // Validate one-to-one relationship for karyawan
+        if ($request->filled('karyawan_id')) {
+            $karyawanId = $request->karyawan_id;
+            
+            // Check if karyawan is already connected to another user
+            $existingKaryawan = Karyawan::where('id', $karyawanId)
+                ->where('user_id', '!=', null)
+                ->where('user_id', '!=', $user->id)
+                ->first();
+            
+            if ($existingKaryawan) {
+                return response()->json([
+                    'success' => false, 
+                    'message' => 'Karyawan ini sudah terhubung dengan akun lain.'
+                ], 422);
+            }
+        }
+
+        $systemRoles = ['superadmin', 'hrd', 'manager'];
+        $newRole = $request->role;
+        $oldRole = $user->role;
+        $isActive = $request->boolean('is_active');
+
+        \Log::info("Validation passed - Old Role: {$oldRole}, New Role: {$newRole}, is_active: {$isActive}");
+
+        // Update user role first (this should always succeed)
+        \Log::info("Attempting to update user role...");
+        \Log::info("Update data: role={$newRole}, is_active={$isActive}");
+
+        // Try direct DB update to bypass any model issues
+        $dbUpdated = \DB::table('users')
+            ->where('id', $user->id)
+            ->update(['role' => $newRole, 'is_active' => $isActive]);
+
+        \Log::info("Direct DB update result: " . ($dbUpdated ? 'SUCCESS' : 'NO CHANGES (same values)'));
+
+        // Handle karyawan connection (user_id is in karyawan table)
+        if ($request->filled('karyawan_id')) {
+            $karyawanId = $request->karyawan_id;
+            
+            // Remove existing connection if any
+            Karyawan::where('user_id', $user->id)->update(['user_id' => null]);
+            
+            // Set new connection
+            Karyawan::where('id', $karyawanId)->update(['user_id' => $user->id]);
+            
+            \Log::info("Karyawan connection updated: User ID {$user->id} -> Karyawan ID {$karyawanId}");
+        } elseif ($request->karyawan_id === '') {
+            // Disconnect karyawan if empty value is passed
+            Karyawan::where('user_id', $user->id)->update(['user_id' => null]);
+            \Log::info("Karyawan disconnected from User ID {$user->id}");
+        }
+
+        // Verify with direct DB query
+        $dbRole = \DB::table('users')->where('id', $user->id)->value('role');
+        $dbActive = \DB::table('users')->where('id', $user->id)->value('is_active');
+        \Log::info("Role in DB after update: {$dbRole}, is_active: {$dbActive}");
+        \Log::info("Comparison check: dbRole({$dbRole}) === newRole({$newRole}): " . ($dbRole === $newRole ? 'true' : 'false'));
+        \Log::info("Comparison check: (bool)dbActive({$dbActive}) === (bool)isActive({$isActive}): " . ((bool)$dbActive === (bool)$isActive ? 'true' : 'false'));
+
+        // Refresh model
+        $user->refresh();
+        \Log::info("User after refresh:", $user->toArray());
+
+        // Check if the values are correct (even if no rows were affected)
+        // Use loose comparison for is_active to handle type differences (int vs bool)
+        if ($dbRole === $newRole && (bool)$dbActive === (bool)$isActive) {
+            \Log::info("Update successful - values match expected");
+            return response()->json(['success' => true, 'message' => 'Role pengguna berhasil diperbarui']);
+        }
+
+        \Log::error("Values do not match. dbRole: {$dbRole}, newRole: {$newRole}, dbActive: {$dbActive}, isActive: {$isActive}");
+        if (!$dbUpdated && ($dbRole !== $newRole || (bool)$dbActive !== (bool)$isActive)) {
+            \Log::error("Gagal mengupdate user role untuk User ID: {$user->id}");
+            return response()->json(['success' => false, 'message' => 'Gagal mengupdate role pengguna.'], 500);
+        }
+
+        \Log::info("Role user berhasil diupdate ke: {$user->role} (User ID: {$user->id})");
+
+        // Verify role is still correct before jabatan update
+        $verifyRole = \DB::table('users')->where('id', $user->id)->value('role');
+        \Log::info("Role verification before jabatan update: {$verifyRole}");
+
+        // Try to update jabatan separately (non-critical)
+        if (!in_array($newRole, $systemRoles) && $user->karyawan) {
+            try {
+                $currentJabatan = $user->karyawan->jabatan;
+                $shouldUpdateJabatan = true;
+
+                // Special handling for dosen_tetap - preserve existing dosen jabatan
+                if ($newRole === 'dosen_tetap') {
+                    if ($currentJabatan && str_contains($currentJabatan->nama_jabatan, 'Dosen')) {
+                        // User already has a dosen jabatan, keep it
+                        $jabatan = $currentJabatan;
+                        $shouldUpdateJabatan = false;
+                        \Log::info("User sudah memiliki jabatan dosen: {$currentJabatan->nama_jabatan}, jabatan tetap dipertahankan");
+                    } else {
+                        // Find any dosen jabatan for non-dosen users
+                        \Log::info("Mencari jabatan dengan pattern %Dosen% untuk role dosen_tetap");
+                        $jabatan = Jabatan::where('nama_jabatan', 'like', '%Dosen%')->first();
+                        if ($jabatan) {
+                            \Log::info("Ditemukan jabatan: {$jabatan->nama_jabatan} (ID: {$jabatan->id})");
+                        }
+                    }
+                } else {
+                    // Find jabatan by role label (nama_jabatan) for other roles
+                    $roleLabel = User::getRoleLabelByName($newRole);
+                    \Log::info("Mencari jabatan untuk role: {$newRole}, label: {$roleLabel}");
+                    $jabatan = Jabatan::where('nama_jabatan', $roleLabel)->first();
+                }
+
+                if ($jabatan) {
+                    // Update karyawan's jabatan_id only if needed
+                    if ($shouldUpdateJabatan) {
+                        $user->karyawan->update(['jabatan_id' => $jabatan->id]);
+                        \Log::info("Jabatan diupdate ke {$jabatan->nama_jabatan}");
+                    }
+
+                    // Auto-assign tipe_dosen based on new jabatan
+                    $tipeDosen = Jabatan::getTipeDosenFromJabatan($jabatan->nama_jabatan);
+                    $user->karyawan->update(['tipe_dosen' => $tipeDosen]);
+                    \Log::info("Tipe dosen diupdate ke {$tipeDosen}");
+                } else {
+                    // Log warning if jabatan not found
+                    \Log::warning("Jabatan tidak ditemukan untuk role: {$newRole} (Label: {$roleLabel})");
+                }
+            } catch (\Exception $e) {
+                \Log::warning("Gagal mengupdate jabatan (role tetap diupdate): " . $e->getMessage());
+            }
+        }
+
+        // Final verification of role
+        $finalRole = \DB::table('users')->where('id', $user->id)->value('role');
+        \Log::info("Final role verification: {$finalRole} (User ID: {$user->id})");
+
+        return response()->json(['success' => true, 'message' => 'Data pengguna berhasil diperbarui.']);
     }
 }

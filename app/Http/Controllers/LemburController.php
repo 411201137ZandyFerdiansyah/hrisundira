@@ -8,6 +8,7 @@ use App\Models\JadwalKaryawan;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class LemburController extends Controller
@@ -207,7 +208,7 @@ class LemburController extends Controller
         $lembur = new Lembur([
             'karyawan_id' => $request->karyawan_id,
             'atasan_id' => $atasan?->id,
-            'current_approval_level' => $karyawan->user?->getRoleLevel() + 1,
+            'current_approval_level' => $karyawan->user?->getRoleLevel() + 1, // Role-based approval hierarchy
             'tanggal' => $request->tanggal,
             'jam_mulai' => $request->jam_mulai,
             'jam_selesai' => $request->jam_selesai,
@@ -614,5 +615,245 @@ class LemburController extends Controller
         ]);
 
         return back()->with('success', 'Lembur berhasil dibatalkan.');
+    }
+
+    public function import(Request $request)
+    {
+        if (!auth()->user()->isAdminOrHrd()) {
+            abort(403, 'Hanya Admin/HRD yang dapat mengimport data.');
+        }
+
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls|max:10240',
+        ]);
+
+        $file = $request->file('file');
+
+        try {
+            $reader = new \PhpOffice\PhpSpreadsheet\Reader\Xlsx();
+            $spreadsheet = $reader->load($file->getPathname());
+            $worksheet = $spreadsheet->getActiveSheet();
+            $rows = $worksheet->toArray();
+            $header = array_shift($rows);
+
+            $imported = 0;
+            $errors = [];
+
+            DB::beginTransaction();
+            foreach ($rows as $row) {
+                if (empty(array_filter($row))) continue;
+
+                $data = array_combine($header, $row);
+
+                // Find karyawan by NIK
+                $karyawan = Karyawan::where('nip', $data['NIK'])->first();
+                if (!$karyawan) {
+                    $errors[] = "NIK {$data['NIK']} tidak ditemukan";
+                    continue;
+                }
+
+                // Validate tipe hari
+                $tipeHari = strtolower($data['Tipe Hari'] ?? 'kerja');
+                if (!in_array($tipeHari, ['kerja', 'libur'])) {
+                    $errors[] = "Tipe Hari tidak valid untuk NIK {$data['NIK']}";
+                    continue;
+                }
+
+                // Calculate total jam
+                $jamMulai = strtotime($data['Tanggal'] . ' ' . $data['Jam Mulai']);
+                $jamSelesai = strtotime($data['Tanggal'] . ' ' . $data['Jam Selesai']);
+                $totalJamAktual = ($jamSelesai - $jamMulai) / 3600;
+                $totalJam = (int) ceil($totalJamAktual);
+
+                // Calculate multiplier
+                if ($totalJam <= 1) {
+                    $multiplier = $tipeHari === 'kerja' ? 1.5 : 2;
+                } else {
+                    $multiplier = ($tipeHari === 'kerja' ? 1.5 : 2 + ($totalJam - 1) * ($tipeHari === 'kerja' ? 2 : 3)) / $totalJam;
+                }
+
+                // Auto-assign atasan
+                $atasan = $this->findNextApprover($karyawan);
+
+                $periode = date('Y-m', strtotime($data['Tanggal']));
+
+                // Create lembur record
+                $lembur = new Lembur([
+                    'karyawan_id' => $karyawan->id,
+                    'atasan_id' => $atasan?->id,
+                    'current_approval_level' => $karyawan->user?->getRoleLevel() + 1, // Role-based approval hierarchy
+                    'tanggal' => $data['Tanggal'],
+                    'jam_mulai' => $data['Jam Mulai'],
+                    'jam_selesai' => $data['Jam Selesai'],
+                    'total_jam' => $totalJam,
+                    'tipe_hari' => $tipeHari,
+                    'multiplier' => $multiplier,
+                    'periode_cutoff' => $periode,
+                    'keterangan' => $data['Keterangan'] ?? '',
+                    'status' => 'disetujui', // Auto approve for imported data
+                    'hrd_id' => auth()->id(),
+                    'hrd_approved_at' => now(),
+                ]);
+
+                // Calculate upah
+                $calculation = $lembur->calculateUpah();
+                $lembur->upah_per_jam = $calculation['upah_per_jam'];
+                $lembur->total_upah = $calculation['total_upah'];
+                $lembur->save();
+
+                $imported++;
+            }
+            DB::commit();
+
+            $message = "Berhasil mengimport {$imported} data lembur." . (count($errors) > 0 ? ' ' . implode(', ', $errors) : '');
+
+            // Return JSON response for AJAX import
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $message,
+                    'imported' => $imported,
+                    'skipped' => count($errors),
+                    'errors' => $errors
+                ]);
+            }
+
+            return back()->with('success', $message);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gagal mengimport data: ' . $e->getMessage()
+                ], 500);
+            }
+
+            return back()->with('error', 'Gagal mengimport data: ' . $e->getMessage());
+        }
+    }
+
+    public function export(Request $request)
+    {
+        $query = Lembur::with(['karyawan', 'atasan', 'hrd']);
+
+        // Apply same filters as index
+        if ($request->has('tahun') && $request->tahun) {
+            $periode = $this->getPeriodeDates($request->tahun);
+            $query->whereBetween('tanggal', [$periode['mulai'], $periode['selesai']]);
+        } else {
+            $periode = $this->getPeriodeDates();
+            $query->whereBetween('tanggal', [$periode['mulai'], $periode['selesai']]);
+        }
+
+        if ($request->has('karyawan_id') && $request->karyawan_id) {
+            $query->byKaryawan($request->karyawan_id);
+        }
+
+        if ($request->has('status') && $request->status) {
+            $query->where('status', $request->status);
+        }
+
+        $user = auth()->user();
+        if (!$user->isAdminOrHrd()) {
+            if ($user->role === 'direktur') {
+                $direktoratIds = \App\Models\Direktorat::where('direktur_id', $user->id)->pluck('id')->toArray();
+                if (!empty($direktoratIds)) {
+                    $query->whereHas('karyawan.departemen', function ($q) use ($direktoratIds) {
+                        $q->whereIn('direktorat_id', $direktoratIds);
+                    });
+                }
+            } elseif ($user->karyawan) {
+                $query->where('karyawan_id', $user->karyawan->id);
+            }
+        }
+
+        $lembur = $query->latest()->get();
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+
+        // Set headers
+        $headers = ['NIK', 'Nama Karyawan', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Total Jam', 'Tipe Hari', 'Multiplier', 'Total Upah', 'Status', 'Keterangan'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        // Add data
+        $row = 2;
+        foreach ($lembur as $l) {
+            $sheet->setCellValue('A' . $row, $l->karyawan->nip);
+            $sheet->setCellValue('B' . $row, $l->karyawan->nama_lengkap);
+            $sheet->setCellValue('C' . $row, $l->tanggal->format('Y-m-d'));
+            $sheet->setCellValue('D' . $row, $l->jam_mulai);
+            $sheet->setCellValue('E' . $row, $l->jam_selesai);
+            $sheet->setCellValue('F' . $row, $l->total_jam);
+            $sheet->setCellValue('G' . $row, $l->tipe_hari === 'kerja' ? 'Hari Kerja' : 'Hari Libur');
+            $sheet->setCellValue('H' . $row, $l->multiplier);
+            $sheet->setCellValue('I' . $row, $l->total_upah);
+            $sheet->setCellValue('J' . $row, $l->status);
+            $sheet->setCellValue('K' . $row, $l->keterangan);
+            $row++;
+        }
+
+        // Style headers
+        $sheet->getStyle('A1:K1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:K1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E0E0');
+
+        // Auto size columns
+        foreach (range('A', 'K') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $filename = 'export-lembur-' . date('YmdHis') . '.xlsx';
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+
+        $writer->save('php://output');
+        exit;
+    }
+
+    public function downloadTemplate()
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+
+        // Set headers
+        $headers = ['NIK', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Tipe Hari', 'Keterangan'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        // Get sample data
+        $sampleKaryawan = Karyawan::where('status_aktif', 'aktif')->first();
+
+        // Add example row
+        $exampleData = [
+            $sampleKaryawan ? $sampleKaryawan->nip : 'CONTOH_NIK',
+            now()->format('Y-m-d'),
+            '18:00',
+            '21:00',
+            'kerja',
+            'Lembur untuk menyelesaikan project'
+        ];
+        $sheet->fromArray($exampleData, null, 'A2');
+
+        // Style headers
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:F1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E0E0');
+
+        // Auto size columns
+        foreach (range('A', 'F') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $filename = 'template-import-lembur-' . date('YmdHis') . '.xlsx';
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+
+        $writer->save('php://output');
+        exit;
     }
 }

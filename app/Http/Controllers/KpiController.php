@@ -14,7 +14,7 @@ class KpiController extends Controller
         $user = Auth::user();
         $query = Kpi::with(['karyawan.departemen', 'penilai']);
 
-        if ($user->isKaryawan() && $user->karyawan) {
+        if ($user->isKaryawanOrStaffOrAtasan() && $user->karyawan) {
             $query->where('karyawan_id', $user->karyawan->id);
         }
 

@@ -21,6 +21,7 @@ use App\Http\Controllers\JadwalKaryawanController;
 use App\Http\Controllers\LemburController;
 use App\Http\Controllers\CutiIzinController;
 use App\Http\Controllers\JadwalShiftController;
+use App\Http\Controllers\PengaturanAbsensiController;
 
 // Public Landing Page
 Route::get('/', [LandingController::class, 'index'])->name('landing');
@@ -105,6 +106,8 @@ Route::middleware('auth')->group(function () {
 
     // Cuti & Izin Gabungan (satu halaman untuk approval atasan)
     Route::get('/cuti-izin', [CutiIzinController::class, 'index'])->name('cuti-izin.index');
+    Route::post('/cuti-izin/import', [CutiIzinController::class, 'import'])->name('cuti-izin.import');
+    Route::get('/cuti-izin/template', [CutiIzinController::class, 'downloadTemplate'])->name('cuti-izin.template');
 
     // Payroll
     Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
@@ -147,6 +150,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/reimbursement/{reimbursement}/approve', [ReimbursementController::class, 'approve'])->name('reimbursement.approve');
     Route::post('/reimbursement/{reimbursement}/reject', [ReimbursementController::class, 'reject'])->name('reimbursement.reject');
     Route::post('/reimbursement/{reimbursement}/bayar', [ReimbursementController::class, 'bayar'])->name('reimbursement.bayar');
+    Route::post('/reimbursement/import', [ReimbursementController::class, 'import'])->name('reimbursement.import');
+    Route::get('/reimbursement/template', [ReimbursementController::class, 'downloadTemplate'])->name('reimbursement.template');
 
     // Jadwal Shift Bulanan
     Route::get('/jadwal-shift', [JadwalShiftController::class, 'index'])->name('jadwal-shift.index');
@@ -156,16 +161,23 @@ Route::middleware('auth')->group(function () {
     Route::post('/jadwal-shift/bulk-update', [JadwalShiftController::class, 'bulkUpdate'])->name('jadwal-shift.bulk-update');
     Route::post('/reimbursement/{reimbursement}/batalkan', [ReimbursementController::class, 'batalkan'])->name('reimbursement.batalkan');
 
-    // Lembur
-    Route::resource('lembur', LemburController::class);
-    Route::post('/lembur/{lembur}/approve-atasan', [LemburController::class, 'approveAtasan'])->name('lembur.approve-atasan');
-    Route::post('/lembur/{lembur}/reject-atasan', [LemburController::class, 'rejectAtasan'])->name('lembur.reject-atasan');
-    Route::post('/lembur/{lembur}/approve-hrd', [LemburController::class, 'approveHrd'])->name('lembur.approve-hrd');
-    Route::post('/lembur/{lembur}/reject-hrd', [LemburController::class, 'rejectHrd'])->name('lembur.reject-hrd');
-    Route::post('/lembur/{lembur}/batalkan', [LemburController::class, 'batalkan'])->name('lembur.batalkan');
-    Route::get('/lembur/{lembur}/absensi', [LemburController::class, 'showAbsensi'])->name('lembur.absensi');
-    Route::post('/lembur/{lembur}/checkin', [LemburController::class, 'checkIn'])->name('lembur.checkin');
-    Route::post('/lembur/{lembur}/checkout', [LemburController::class, 'checkOut'])->name('lembur.checkout');
+    // Lembur template download - accessible to all authenticated users (must be before lembur middleware group)
+    Route::get('/lembur/template', [LemburController::class, 'downloadTemplate'])->name('lembur.template');
+
+    // Lembur - Dosen Tetap cannot access
+    Route::middleware(['check.dosen.lembur'])->group(function () {
+        Route::resource('lembur', LemburController::class);
+        Route::post('/lembur/{lembur}/approve-atasan', [LemburController::class, 'approveAtasan'])->name('lembur.approve-atasan');
+        Route::post('/lembur/{lembur}/reject-atasan', [LemburController::class, 'rejectAtasan'])->name('lembur.reject-atasan');
+        Route::post('/lembur/{lembur}/approve-hrd', [LemburController::class, 'approveHrd'])->name('lembur.approve-hrd');
+        Route::post('/lembur/{lembur}/reject-hrd', [LemburController::class, 'rejectHrd'])->name('lembur.reject-hrd');
+        Route::post('/lembur/{lembur}/batalkan', [LemburController::class, 'batalkan'])->name('lembur.batalkan');
+        Route::get('/lembur/{lembur}/absensi', [LemburController::class, 'showAbsensi'])->name('lembur.absensi');
+        Route::post('/lembur/{lembur}/checkin', [LemburController::class, 'checkIn'])->name('lembur.checkin');
+        Route::post('/lembur/{lembur}/checkout', [LemburController::class, 'checkOut'])->name('lembur.checkout');
+        Route::post('/lembur/import', [LemburController::class, 'import'])->name('lembur.import');
+        Route::get('/lembur/export', [LemburController::class, 'export'])->name('lembur.export');
+    });
 
     // Master Data - Admin/HRD only
     Route::middleware('role:superadmin,hrd')->group(function () {
@@ -194,6 +206,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/master/shift', [DepartemenController::class, 'storeShift'])->name('master.shift.store');
         Route::put('/master/shift/{shift}', [DepartemenController::class, 'updateShift'])->name('master.shift.update');
         Route::delete('/master/shift/{shift}', [DepartemenController::class, 'destroyShift'])->name('master.shift.destroy');
+
+        // Pengaturan Absensi
+        Route::get('/pengaturan-absensi', [PengaturanAbsensiController::class, 'index'])->name('pengaturan-absensi.index');
+        Route::put('/pengaturan-absensi', [PengaturanAbsensiController::class, 'update'])->name('pengaturan-absensi.update');
 
         Route::get('/master/jenis-cuti', [DepartemenController::class, 'jenisCuti'])->name('master.jenis-cuti');
         Route::post('/master/jenis-cuti', [DepartemenController::class, 'storeJenisCuti'])->name('master.jenis-cuti.store');

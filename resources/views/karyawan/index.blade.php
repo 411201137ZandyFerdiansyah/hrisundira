@@ -2,6 +2,89 @@
 @section('title', 'Data Karyawan')
 @section('page-title', 'Data Karyawan')
 
+@push('styles')
+<style>
+.pagination-modern .page-link {
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    margin: 0 2px;
+    color: #667eea;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+.pagination-modern .page-link:hover {
+    background-color: #f8f9ff;
+    color: #667eea;
+    border-color: #667eea;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+}
+.pagination-modern .page-item.active .page-link {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    z-index: 2;
+}
+.pagination-modern .page-item.disabled .page-link {
+    background-color: #f8f9fa;
+    color: #6c757d;
+    border-color: #dee2e6;
+}
+.pagination-modern .page-item.selected .page-link {
+    background-color: #ffc107;
+    color: #000;
+    border-color: #ffc107;
+    animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(255, 193, 7, 0); }
+}
+.pagination-info {
+    color: #6c757d;
+    font-size: 0.875rem;
+}
+.pagination-confirm-btn {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 0.5rem 1.25rem;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    display: none;
+}
+.pagination-confirm-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+.pagination-confirm-btn.show {
+    display: inline-flex;
+    align-items: center;
+}
+.pagination-loading {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.9);
+    padding: 1rem 2rem;
+    border-radius: 12px;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+}
+.pagination-loading.show {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+</style>
+@endpush
+
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
@@ -13,7 +96,7 @@
         <a href="{{ route('karyawan.idcard') }}" class="btn btn-outline-primary">
             <i class="fa-solid fa-id-card me-1"></i> ID Card
         </a>
-        <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importModal">
+        <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importModalkaryawan">
             <i class="fa-solid fa-file-import me-1"></i> Import
         </button>
         <a href="{{ route('karyawan.create') }}" class="btn btn-primary">
@@ -262,106 +345,26 @@
         </table>
     </div>
     @if($karyawan->hasPages())
-    <div class="card-footer">
-        <div class="d-flex justify-content-between align-items-center">
-            <div class="text-muted small">
-                Menampilkan {{ $karyawan->firstItem() }}-{{ $karyawan->lastItem() }} dari {{ $karyawan->total() }} karyawan
+    <div class="card-footer border-0 bg-white position-relative">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="pagination-info">
+                <i class="fa-solid fa-file-lines me-2"></i>
+                Menampilkan {{ $karyawan->firstItem() }}–{{ $karyawan->lastItem() }} dari {{ $karyawan->total() }} karyawan
             </div>
-            <nav>
-                <ul class="pagination pagination-sm mb-0">
-                    {{-- Previous Button --}}
-                    @if($karyawan->onFirstPage())
-                        <li class="page-item disabled">
-                            <span class="page-link rounded">
-                                <i class="fa-solid fa-chevron-left"></i>
-                                <span class="d-none d-sm-inline ms-1">Previous</span>
-                            </span>
-                        </li>
-                    @else
-                        <li class="page-item">
-                            <a class="page-link rounded" href="{{ $karyawan->previousPageUrl() }}">
-                                <i class="fa-solid fa-chevron-left"></i>
-                                <span class="d-none d-sm-inline ms-1">Previous</span>
-                            </a>
-                        </li>
-                    @endif
-
-                    {{-- Page Numbers --}}
-                    @if($karyawan->lastPage() <= 7)
-                        @for($i = 1; $i <= $karyawan->lastPage(); $i++)
-                            <li class="page-item {{ $karyawan->currentPage() == $i ? 'active' : '' }}">
-                                <a class="page-link rounded" href="{{ $karyawan->url($i) }}">{{ $i }}</a>
-                            </li>
-                        @endfor
-                    @else
-                        {{-- Complex pagination logic --}}
-                        @if($karyawan->currentPage() <= 3)
-                            @for($i = 1; $i <= 5; $i++)
-                                <li class="page-item {{ $karyawan->currentPage() == $i ? 'active' : '' }}">
-                                    <a class="page-link rounded" href="{{ $karyawan->url($i) }}">{{ $i }}</a>
-                                </li>
-                            @endfor
-                            <li class="page-item disabled">
-                                <span class="page-link rounded">...</span>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link rounded" href="{{ $karyawan->url($karyawan->lastPage()) }}">{{ $karyawan->lastPage() }}</a>
-                            </li>
-                        @elseif($karyawan->currentPage() >= $karyawan->lastPage() - 2)
-                            <li class="page-item">
-                                <a class="page-link rounded" href="{{ $karyawan->url(1) }}">1</a>
-                            </li>
-                            <li class="page-item disabled">
-                                <span class="page-link rounded">...</span>
-                            </li>
-                            @for($i = $karyawan->lastPage() - 4; $i <= $karyawan->lastPage(); $i++)
-                                <li class="page-item {{ $karyawan->currentPage() == $i ? 'active' : '' }}">
-                                    <a class="page-link rounded" href="{{ $karyawan->url($i) }}">{{ $i }}</a>
-                                </li>
-                            @endfor
-                        @else
-                            <li class="page-item">
-                                <a class="page-link rounded" href="{{ $karyawan->url(1) }}">1</a>
-                            </li>
-                            <li class="page-item disabled">
-                                <span class="page-link rounded">...</span>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link rounded" href="{{ $karyawan->url($karyawan->currentPage() - 1) }}">{{ $karyawan->currentPage() - 1 }}</a>
-                            </li>
-                            <li class="page-item active">
-                                <span class="page-link rounded">{{ $karyawan->currentPage() }}</span>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link rounded" href="{{ $karyawan->url($karyawan->currentPage() + 1) }}">{{ $karyawan->currentPage() + 1 }}</a>
-                            </li>
-                            <li class="page-item disabled">
-                                <span class="page-link rounded">...</span>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link rounded" href="{{ $karyawan->url($karyawan->lastPage()) }}">{{ $karyawan->lastPage() }}</a>
-                            </li>
-                        @endif
-                    @endif
-
-                    {{-- Next Button --}}
-                    @if($karyawan->hasMorePages())
-                        <li class="page-item">
-                            <a class="page-link rounded" href="{{ $karyawan->nextPageUrl() }}">
-                                <span class="d-none d-sm-inline me-1">Next</span>
-                                <i class="fa-solid fa-chevron-right"></i>
-                            </a>
-                        </li>
-                    @else
-                        <li class="page-item disabled">
-                            <span class="page-link rounded">
-                                <span class="d-none d-sm-inline me-1">Next</span>
-                                <i class="fa-solid fa-chevron-right"></i>
-                            </span>
-                        </li>
-                    @endif
-                </ul>
-            </nav>
+            <div class="d-flex align-items-center gap-3">
+                <nav>
+                    {{ $karyawan->appends(request()->query())->links('vendor.pagination.bootstrap-5') }}
+                </nav>
+                <button type="button" class="pagination-confirm-btn" id="paginationConfirmBtn">
+                    <i class="fa-solid fa-arrow-right me-2"></i>Tampilkan Halaman
+                </button>
+            </div>
+        </div>
+        <div class="pagination-loading" id="paginationLoading">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <span class="fw-semibold">Memuat halaman...</span>
         </div>
     </div>
     @endif
@@ -372,87 +375,77 @@
     <input type="hidden" name="ids" id="selectedIds">
 </form>
 
-<!-- Modal Import Karyawan -->
-<div class="modal fade" id="importModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h6 class="modal-title fw-bold">
-                    <i class="fa-solid fa-file-import me-2 text-success"></i>Import Data Karyawan
-                </h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form action="{{ route('karyawan.import') }}" method="POST" enctype="multipart/form-data">
-                @csrf
-                <div class="modal-body">
-                    <div class="alert alert-info py-2" style="font-size:0.85rem;">
-                        <i class="fa-solid fa-circle-info me-2"></i>
-                        <strong>Format file:</strong> Excel (.xlsx, .xls) atau CSV<br>
-                        <strong>Kolom wajib:</strong> nip, nama_lengkap, departemen, jabatan
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Pilih File</label>
-                        <input type="file" name="file" class="form-control" accept=".xlsx,.xls,.csv" required>
-                        <div class="form-text">Maksimal 10MB</div>
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center">
-                        <a href="{{ route('karyawan.import.template') }}" class="btn btn-sm btn-outline-secondary">
-                            <i class="fa-solid fa-download me-1"></i>Download Template
-                        </a>
-                        <div>
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-success">
-                                <i class="fa-solid fa-upload me-1"></i>Import
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Tampilkan Error Import -->
-@if(session('import_errors') && count(session('import_errors')) > 0)
-<div class="modal fade" id="importErrorModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header bg-warning">
-                <h6 class="modal-title fw-bold">
-                    <i class="fa-solid fa-triangle-exclamation me-2"></i>Baris yang Dilewati saat Import
-                </h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="alert alert-warning py-2 mb-3">
-                    <strong>{{ count(session('import_errors')) }} baris</strong> dilewati karena error.
-                </div>
-                <div style="max-height:300px;overflow-y:auto;">
-                    <ul class="list-group list-group-flush" style="font-size:0.85rem;">
-                        @foreach(session('import_errors') as $error)
-                        <li class="list-group-item py-2">{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
-            </div>
-        </div>
-    </div>
-</div>
-@push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        new bootstrap.Modal(document.getElementById('importErrorModal')).show();
-    });
-</script>
-@endpush
-@endif
+<!-- Standardized Import Modal -->
+@include('components.import-modal', [
+    'title' => 'Import Data Karyawan',
+    'routeImport' => route('karyawan.import'),
+    'routeTemplate' => route('karyawan.import.template'),
+    'templateName' => 'Karyawan',
+    'maxSize' => 10,
+    'acceptedFormats' => '.xlsx,.xls,.csv',
+    'module' => 'karyawan'
+])
 
 <script>
+// Pagination Select-Then-Confirm UX
+let selectedPageUrl = null;
+let selectedPage = null;
+
+$(document).on('click', '[data-page-link]', function(e) {
+    e.preventDefault();
+    const $link = $(this);
+    const page = $link.data('page');
+    const url = $link.attr('href');
+
+    // Remove previous selection
+    $('.pagination-modern .page-item').removeClass('selected');
+    $('.pagination-modern .page-link').removeClass('selected');
+
+    // Add selection to clicked page
+    $link.closest('.page-item').addClass('selected');
+    $link.addClass('selected');
+
+    // Store selection
+    selectedPageUrl = url;
+    selectedPage = page;
+
+    // Show confirm button
+    const $wrapper = $link.closest('.card-footer');
+    $wrapper.find('.pagination-confirm-btn').addClass('show');
+
+    // Show toast notification
+    const toast = bootstrap.Toast.getOrCreateInstance(document.getElementById('paginationToast'));
+    if (toast) {
+        document.getElementById('paginationToastMessage').textContent = `Halaman ${page} dipilih. Klik "Tampilkan Halaman" untuk berpindah.`;
+        toast.show();
+    }
+});
+
+// Confirm button click handler
+$('#paginationConfirmBtn').on('click', function() {
+    if (selectedPageUrl) {
+        // Show loading
+        $('#paginationLoading').addClass('show');
+
+        // Navigate after short delay
+        setTimeout(function() {
+            window.location.href = selectedPageUrl;
+        }, 300);
+    }
+});
+
+// Reset selection when clicking elsewhere
+$(document).on('click', function(e) {
+    if (!$(e.target).closest('[data-page-link]').length &&
+        !$(e.target).closest('.pagination-confirm-btn').length) {
+        $('.pagination-modern .page-item').removeClass('selected');
+        $('.pagination-modern .page-link').removeClass('selected');
+        $('.pagination-confirm-btn').removeClass('show');
+        selectedPageUrl = null;
+        selectedPage = null;
+    }
+});
+
 function toggleAll() {
     const selectAll = document.getElementById('selectAll');
     const checkboxes = document.querySelectorAll('.row-checkbox');
@@ -484,5 +477,19 @@ function confirmBulkDelete() {
     }
 }
 </script>
+
+<!-- Toast Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+    <div id="paginationToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-header bg-primary text-white">
+            <i class="fa-solid fa-info-circle me-2"></i>
+            <strong class="me-auto">Info Pagination</strong>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body" id="paginationToastMessage">
+            Halaman dipilih.
+        </div>
+    </div>
+</div>
 
 @endsection

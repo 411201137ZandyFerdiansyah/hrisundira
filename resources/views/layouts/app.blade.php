@@ -127,14 +127,7 @@
             <i class="fa-solid fa-users"></i> Data Karyawan
         </a>
         @endif
-        @if(auth()->user()->isKaryawanOrStaff())
-        <a href="{{ route('absensi.karyawan') }}" class="nav-link {{ request()->routeIs('absensi.karyawan') ? 'active' : '' }}">
-            <i class="fa-solid fa-fingerprint"></i> Absensi Saya
-        </a>
-        <a href="{{ route('jadwal.saya') }}" class="nav-link {{ request()->routeIs('jadwal.saya') ? 'active' : '' }}">
-            <i class="fa-solid fa-calendar-check"></i> Jadwal Saya
-        </a>
-        @elseif(auth()->user()->isAtasan())
+        @if(auth()->user()->isKaryawanOrStaffOrAtasan())
         <a href="{{ route('absensi.karyawan') }}" class="nav-link {{ request()->routeIs('absensi.karyawan') ? 'active' : '' }}">
             <i class="fa-solid fa-fingerprint"></i> Absensi Saya
         </a>
@@ -161,6 +154,7 @@
         <a href="{{ route('payroll.index') }}" class="nav-link {{ request()->routeIs('payroll.*') ? 'active' : '' }}">
             <i class="fa-solid fa-money-bill-wave"></i> Payroll
         </a>
+        @if((auth()->user()->canSubmitLembur() || auth()->user()->isAdminOrHrd() || auth()->user()->isManager()) && !auth()->user()->isDosenTetap())
         <a href="{{ route('lembur.index') }}" class="nav-link {{ request()->routeIs('lembur.*') ? 'active' : '' }}">
             <i class="fa-solid fa-clock"></i> Lembur
             @php
@@ -177,6 +171,7 @@
                 <span class="badge bg-danger badge-sidebar">{{ $pendingLembur }}</span>
             @endif
         </a>
+        @endif
         <a href="{{ route('reimbursement.index') }}" class="nav-link {{ request()->routeIs('reimbursement.*') ? 'active' : '' }}">
             <i class="fa-solid fa-receipt"></i> Reimbursement
             @php $pendingRmb = \App\Models\Reimbursement::where('status','pending')->count() @endphp
@@ -227,6 +222,9 @@
         </a>
         <a href="{{ route('master.pengguna') }}" class="nav-link {{ request()->routeIs('master.pengguna*') ? 'active' : '' }}">
             <i class="fa-solid fa-user-shield"></i> Pengguna
+        </a>
+        <a href="{{ route('pengaturan-absensi.index') }}" class="nav-link {{ request()->routeIs('pengaturan-absensi*') ? 'active' : '' }}">
+            <i class="fa-solid fa-cog"></i> Pengaturan Absensi
         </a>
         <a href="{{ route('landing-settings.index') }}" class="nav-link {{ request()->routeIs('landing-settings*') ? 'active' : '' }}">
             <i class="fa-solid fa-paint-brush"></i> Landing Page
@@ -306,6 +304,10 @@
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<!-- SheetJS for Excel parsing -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
 <script>
     // Clock

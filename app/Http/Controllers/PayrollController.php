@@ -135,6 +135,22 @@ class PayrollController extends Controller
         // Hari potongan penuh: hadir secara fisik tapi tunjangan kehadiran hari itu dipotong 100%
         $hariHadirEfektif = max(0, ($hariHadir + $hariCutiDihitungHadir) - $hariPotonganPenuh);
 
+        // Apply maximum working day limits for lecturers
+        if ($karyawan->tipe_dosen) {
+            switch ($karyawan->tipe_dosen) {
+                case 'tetap_a':
+                    $hariHadirEfektif = min($hariHadirEfektif, 16);
+                    break;
+                case 'tetap_b':
+                    $hariHadirEfektif = min($hariHadirEfektif, 12);
+                    break;
+                case 'homebase':
+                    // No attendance requirement for homebase lecturers
+                    $hariHadirEfektif = 0;
+                    break;
+            }
+        }
+
         // Late arrival stats (REALTIME from absensi.menit_terlambat)
         $jumlahTerlambat      = $absensi->where('status', 'terlambat')->count();
         // Terlambat biasa (08:15–batas): kena potongan 30% indeks

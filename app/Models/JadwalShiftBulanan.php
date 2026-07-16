@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class JadwalShiftBulanan extends Model
 {
+    protected $table = 'jadwal_shift_bulanan';
+
     protected $fillable = [
         'karyawan_id',
         'shift_kerja_id',

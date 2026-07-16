@@ -71,12 +71,15 @@
       {{-- Legend --}}
       <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
         <span class="small fw-semibold text-muted">Kode Shift:</span>
-        <span class="jt-legend-badge" style="background:#EDE9FE;color:#5B21B6;">S1 = Shift Satu</span>
-        <span class="jt-legend-badge" style="background:#DBEAFE;color:#1E40AF;">P = Shift Pagi</span>
-        <span class="jt-legend-badge" style="background:#FEF3C7;color:#92400E;">Si = Shift Siang</span>
-        <span class="jt-legend-badge" style="background:#FFEDD5;color:#9A3412;">So = Shift Sore</span>
-        <span class="jt-legend-badge" style="background:#F0FDF4;color:#166534;">F = Fleksibel</span>
-        <span class="jt-legend-badge" style="background:#1E293B;color:#E2E8F0;">M = Shift Malam</span>
+        <span class="jt-legend-badge" style="background:#EDE9FE;color:#5B21B6;">S1 = Shift 1 (8 Jam)</span>
+        <span class="jt-legend-badge" style="background:#DBEAFE;color:#1E40AF;">S2 = Shift 2 (8 Jam)</span>
+        <span class="jt-legend-badge" style="background:#FEF3C7;color:#92400E;">S3 = Shift 3 (8 Jam)</span>
+        <span class="jt-legend-badge" style="background:#FFEDD5;color:#9A3412;">S4 = Shift 4 (8 Jam)</span>
+        <span class="jt-legend-badge" style="background:#FCE7F3;color:#BE185D;">S5 = Shift 5 (5 Jam)</span>
+        <span class="jt-legend-badge" style="background:#ECFEFF;color:#0E7490;">S6 = Shift 6 (5 Jam)</span>
+        <span class="jt-legend-badge" style="background:#ECFCCB;color:#4D7C0F;">S7 = Shift 7 (6 Jam)</span>
+        <span class="jt-legend-badge" style="background:#FFEDD5;color:#C2410C;">S8 = Shift 8 (6 Jam)</span>
+        <span class="jt-legend-badge" style="background:#F0FDF4;color:#166534;">REG = Reguler</span>
         <span class="jt-legend-badge" style="background:#FEF9C3;color:#713F12;">CB = Cuti Bersama</span>
         <span class="jt-legend-badge" style="background:#FEE2E2;color:#991B1B;">L = Libur</span>
         <span class="jt-legend-badge" style="background:#F1F5F9;color:#94A3B8;">— = Kosong</span>
@@ -216,13 +219,16 @@ const JT_DAY_SHORT   = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
 let JT_CYCLE = [];
 const JT_STYLE       = {
   'S1': { bg:'#EDE9FE', fg:'#5B21B6' },
-  'P' : { bg:'#DBEAFE', fg:'#1E40AF' },
-  'Si': { bg:'#FEF3C7', fg:'#92400E' },
-  'So': { bg:'#FFEDD5', fg:'#9A3412' },
-  'F' : { bg:'#F0FDF4', fg:'#166534' },
-  'M' : { bg:'#1E293B', fg:'#E2E8F0' },
+  'S2': { bg:'#DBEAFE', fg:'#1E40AF' },
+  'S3': { bg:'#FEF3C7', fg:'#92400E' },
+  'S4': { bg:'#FFEDD5', fg:'#9A3412' },
+  'S5': { bg:'#FCE7F3', fg:'#BE185D' },
+  'S6': { bg:'#ECFEFF', fg:'#0E7490' },
+  'S7': { bg:'#ECFCCB', fg:'#4D7C0F' },
+  'S8': { bg:'#FFEDD5', fg:'#C2410C' },
+  'REG': { bg:'#F0FDF4', fg:'#166534' },
   'CB': { bg:'#FEF9C3', fg:'#713F12' },
-  'L' : { bg:'#FEE2E2', fg:'#991B1B' },
+  'L': { bg:'#FEE2E2', fg:'#991B1B' },
   null: { bg:'#F1F5F9', fg:'#CBD5E1' },
 };
 
@@ -243,17 +249,24 @@ function jtDateStr(b, y, d){ return `${y}-${jtPadZ(b)}-${jtPadZ(d)}`; }
 function jtShiftAbbr(shift){
   if(!shift) return null;
   const nm = shift.nama_shift.toLowerCase();
-  if(nm.includes('fleksibel')||nm.includes('flex')) return 'F';
-  if(nm.includes('satu')||nm.includes('one')) return 'S1';
-  if(nm.includes('pagi')||nm.includes('morning')) return 'P';
-  if(nm.includes('siang')||nm.includes('afternoon')) return 'Si';
-  if(nm.includes('sore')||nm.includes('evening')) return 'So';
-  if(nm.includes('malam')||nm.includes('night')) return 'M';
+  if(nm.includes('shift 1')||nm.includes('satu')||nm.includes('one')) return 'S1';
+  if(nm.includes('shift 2')||nm.includes('dua')||nm.includes('two')) return 'S2';
+  if(nm.includes('shift 3')||nm.includes('tiga')||nm.includes('three')) return 'S3';
+  if(nm.includes('shift 4')||nm.includes('empat')||nm.includes('four')) return 'S4';
+  if(nm.includes('shift 5')||nm.includes('lima')||nm.includes('five')) return 'S5';
+  if(nm.includes('shift 6')||nm.includes('enam')||nm.includes('six')) return 'S6';
+  if(nm.includes('shift 7')||nm.includes('tujuh')||nm.includes('seven')) return 'S7';
+  if(nm.includes('shift 8')||nm.includes('delapan')||nm.includes('eight')) return 'S8';
+  if(nm.includes('reguler')||nm.includes('regular')||nm.includes('reg')) return 'REG';
   const h = parseInt(shift.jam_masuk.split(':')[0]);
-  if(h>=5 && h<10) return 'P';
-  if(h>=10 && h<14) return 'Si';
-  if(h>=14 && h<18) return 'So';
-  return 'M';
+  const m = parseInt(shift.jam_masuk.split(':')[1]);
+  // Based on actual shift times from database
+  if(h===7 && m===0) return 'S1';  // 07:00-15:00 (8 jam)
+  if(h===8 && m===0) return 'S2'; // 08:00-16:00 (8 jam)
+  if(h===10 && m===0) return 'S3'; // 10:00-18:00 (8 jam)
+  if(h===14 && m===0) return 'S4'; // 14:00-22:00 (8 jam)
+  if(h>=22 || h<7) return 'S4'; // Night shift
+  return 'REG';
 }
 
 function jtBuildCycle(){

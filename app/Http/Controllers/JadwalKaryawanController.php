@@ -128,7 +128,19 @@ class JadwalKaryawanController extends Controller
         $bulan = $request->bulan ?? now()->month;
         $tahun = $request->tahun ?? now()->year;
 
-        $karyawanList = Karyawan::where('status_aktif', 'aktif')->orderBy('nama_lengkap')->get();
+        // Filter karyawan to exclude dosen tetap and structural roles
+        // Only show: Kepala Sub Bagian, Staff, and Karyawan
+        $structuralRoles = ['dosen_tetap', 'kepala_bagian', 'kepala_biro', 'direktur', 
+                           'ketua_prodi', 'sekretaris_prodi', 'kepala_lab', 'kepala_pusat',
+                           'dekan', 'wakil_rektor', 'sekretaris_rektor', 'rektor'];
+        
+        $karyawanList = Karyawan::where('status_aktif', 'aktif')
+            ->whereHas('user', function($query) use ($structuralRoles) {
+                $query->whereNotIn('role', $structuralRoles);
+            })
+            ->orderBy('nama_lengkap')
+            ->get();
+            
         $shiftList    = ShiftKerja::where('is_active', true)->get();
 
         $jadwalList = [];
@@ -136,12 +148,20 @@ class JadwalKaryawanController extends Controller
 
         if ($karyawanId) {
             $karyawanSelected = Karyawan::find($karyawanId);
-            $jadwalList = JadwalKaryawan::with('shift')
-                ->where('karyawan_id', $karyawanId)
-                ->whereMonth('tanggal', $bulan)
-                ->whereYear('tanggal', $tahun)
-                ->orderBy('tanggal')
-                ->get();
+            
+            // Check if selected karyawan should have jadwal
+            // Only staff, karyawan, and kepala sub bagian can have jadwal
+            if ($karyawanSelected && $karyawanSelected->user) {
+                $userRole = $karyawanSelected->user->role;
+                if (!in_array($userRole, $structuralRoles)) {
+                    $jadwalList = JadwalKaryawan::with('shift')
+                        ->where('karyawan_id', $karyawanId)
+                        ->whereMonth('tanggal', $bulan)
+                        ->whereYear('tanggal', $tahun)
+                        ->orderBy('tanggal')
+                        ->get();
+                }
+            }
         }
 
         return view('jadwal.index', compact(

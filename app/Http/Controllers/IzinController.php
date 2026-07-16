@@ -90,8 +90,8 @@ class IzinController extends Controller
 
         $izin = Izin::create($data);
 
-        // Jika pengaju adalah direktur, bypass atasan approval (langsung ke HRD)
-        if ($karyawan->user?->role === 'direktur') {
+        // Jika pengaju adalah direktur (berdasarkan jabatan), bypass atasan approval (langsung ke HRD)
+        if ($karyawan->jabatan && str_contains(strtolower($karyawan->jabatan->nama_jabatan), 'direktur')) {
             $izin->update([
                 'status' => 'disetujui_atasan',
                 'atasan_status' => 'disetujui_atasan',

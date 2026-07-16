@@ -95,8 +95,13 @@
                 <tr>
                     <td><code style="font-size:0.8rem;">{{ $p->no_slip }}</code></td>
                     <td>
-                        <div class="fw-semibold" style="font-size:0.85rem;">{{ $p->karyawan->nama_lengkap }}</div>
-                        <small class="text-muted">{{ $p->karyawan->departemen?->nama_departemen }}</small>
+                        @if($p->karyawan)
+                            <div class="fw-semibold" style="font-size:0.85rem;">{{ $p->karyawan->nama_lengkap }}</div>
+                            <small class="text-muted">{{ $p->karyawan->departemen?->nama_departemen }}</small>
+                        @else
+                            <div class="fw-semibold text-danger" style="font-size:0.85rem;">Karyawan tidak ditemukan</div>
+                            <small class="text-muted">ID: {{ $p->karyawan_id }}</small>
+                        @endif
                     </td>
                     <td style="font-size:0.85rem;">Rp {{ number_format($p->gaji_pokok, 0, ',', '.') }}</td>
                     <td style="font-size:0.85rem;">Rp {{ number_format($p->tunjangan_transport + $p->tunjangan_makan + ($p->tunjangan_jabatan_struktural ?? 0) + ($p->tunjangan_jabatan_fungsional ?? 0) + $p->tunjangan_lainnya, 0, ',', '.') }}</td>

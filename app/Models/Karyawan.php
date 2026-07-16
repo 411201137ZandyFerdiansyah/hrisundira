@@ -18,7 +18,7 @@ class Karyawan extends Model
         'bpjs_kesehatan_pribadi', 'bpjs_tk_pribadi',
         'potongan_bpjs_kesehatan', 'potongan_bpjs_tk',
         'no_bpjs_kesehatan', 'no_bpjs_tk', 'npwp',
-        'no_rekening', 'nama_bank', 'status_aktif',
+        'no_rekening', 'nama_bank', 'status_aktif', 'tipe_dosen',
     ];
 
     protected $casts = [
@@ -69,5 +69,50 @@ class Karyawan extends Model
             + $this->tunjangan_jabatan + $this->tunjangan_kehadiran + $this->tunjangan_lembur;
         $potongan = $this->potongan_bpjs_kesehatan + $this->potongan_bpjs_tk;
         return $penghasilan - $potongan;
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (Karyawan $karyawan) {
+            $karyawan->syncFromJabatan();
+        });
+    }
+
+    /**
+     * Sinkronkan tipe_dosen dan role user berdasarkan jabatan karyawan.
+     * Role hanya untuk hak akses, data pegawai diambil dari master karyawan.
+     */
+    public function syncFromJabatan(): void
+    {
+        $this->loadMissing('jabatan', 'user');
+        $namaJabatan = $this->jabatan?->nama_jabatan;
+        $isDosen = Jabatan::isDosenJabatan($namaJabatan);
+        $newTipeDosen = $isDosen ? Jabatan::getTipeDosenFromJabatan($namaJabatan) : null;
+
+        if ($this->tipe_dosen !== $newTipeDosen) {
+            static::withoutEvents(fn () => $this->update(['tipe_dosen' => $newTipeDosen]));
+        }
+
+        if (!$this->user) {
+            return;
+        }
+
+        // Sync Spatie role based on jabatan (role hanya untuk hak akses)
+        if ($isDosen && !$this->user->hasRole('dosen_tetap')) {
+            $this->user->syncRoles(['dosen_tetap']);
+            // Update legacy role column for backward compatibility
+            $this->user->update(['role' => 'dosen_tetap']);
+        } elseif (!$isDosen && $this->user->hasRole('dosen_tetap')) {
+            $this->user->removeRole('dosen_tetap');
+            $this->user->assignRole('karyawan');
+            // Update legacy role column for backward compatibility
+            $this->user->update(['role' => 'karyawan']);
+        }
+    }
+
+    public function getDefaultRoleFromJabatan(): string
+    {
+        $this->loadMissing('jabatan');
+        return Jabatan::isDosenJabatan($this->jabatan?->nama_jabatan) ? 'dosen_tetap' : 'karyawan';
     }
 }

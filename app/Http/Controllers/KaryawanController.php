@@ -82,17 +82,31 @@ class KaryawanController extends Controller
         $data['tunjangan_makan'] = $request->tunjangan_makan ?? 0;
         $data['indeks_per_jam'] = $request->indeks_per_jam ?? 0;
 
+        // Auto-assign tipe_dosen based on jabatan
+        $jabatan = Jabatan::find($request->jabatan_id);
+        if ($jabatan) {
+            $data['tipe_dosen'] = Jabatan::getTipeDosenFromJabatan($jabatan->nama_jabatan);
+        }
+
         if ($request->hasFile('foto')) {
             $data['foto'] = $request->file('foto')->store('karyawan/foto', 'public');
         }
 
         if ($request->boolean('create_account') && $request->email) {
+            // Default role for new accounts - will sync from jabatan automatically
             $user = User::create([
                 'name' => $request->nama_lengkap,
                 'email' => $request->email,
                 'password' => Hash::make($request->user_password ?? 'password123'),
-                'role' => 'karyawan',
+                'role' => 'karyawan', // Legacy column, will sync with Spatie
             ]);
+            // Assign Spatie role based on jabatan
+            $jabatan = Jabatan::find($request->jabatan_id);
+            if ($jabatan && Jabatan::isDosenJabatan($jabatan->nama_jabatan)) {
+                $user->assignRole('dosen_tetap');
+            } else {
+                $user->assignRole('karyawan');
+            }
             $data['user_id'] = $user->id;
         }
 
@@ -133,12 +147,22 @@ class KaryawanController extends Controller
         $data = $request->except(['foto']);
         $data['indeks_per_jam'] = $request->indeks_per_jam ?? 0;
 
+        // Auto-assign tipe_dosen based on jabatan
+        $jabatan = Jabatan::find($request->jabatan_id);
+        if ($jabatan) {
+            $data['tipe_dosen'] = Jabatan::getTipeDosenFromJabatan($jabatan->nama_jabatan);
+        }
+
         if ($request->hasFile('foto')) {
             if ($karyawan->foto) Storage::disk('public')->delete($karyawan->foto);
             $data['foto'] = $request->file('foto')->store('karyawan/foto', 'public');
         }
 
         $karyawan->update($data);
+
+        // Note: Role synchronization is now handled in the pengguna menu
+        // When admin changes role in pengguna menu, jabatan is automatically updated
+        // This method only updates karyawan data, not user role
 
         return redirect()->route('karyawan.index')->with('success', 'Data karyawan berhasil diperbarui.');
     }
@@ -164,14 +188,24 @@ class KaryawanController extends Controller
             'role'     => 'required|in:' . implode(',', $validRoles),
         ]);
 
+        $role = $request->role;
+        $karyawan->load('jabatan');
+        if (Jabatan::isDosenJabatan($karyawan->jabatan?->nama_jabatan)) {
+            $role = 'dosen_tetap';
+        }
+
         $user = User::create([
             'name'     => $karyawan->nama_lengkap,
             'email'    => $request->email,
             'password' => Hash::make($request->password),
-            'role'     => $request->role,
+            'role'     => $role,
         ]);
 
         $karyawan->update(['user_id' => $user->id]);
+
+        // Auto-assign tipe_dosen based on jabatan
+        $tipeDosen = Jabatan::getTipeDosenFromJabatan($karyawan->jabatan?->nama_jabatan);
+        $karyawan->update(['tipe_dosen' => $tipeDosen]);
 
         return back()->with('success', 'Akun login berhasil dibuat untuk ' . $karyawan->nama_lengkap . '.');
     }
@@ -406,12 +440,19 @@ class KaryawanController extends Controller
                 $userId = null;
                 $email = $row['email'] ?? null;
                 if (!empty($email) && !User::where('email', $email)->exists()) {
+                    $role = Jabatan::isDosenJabatan($row['jabatan'] ?? null) ? 'dosen_tetap' : 'karyawan';
                     $user = User::create([
                         'name' => $row['nama_lengkap'],
                         'email' => $email,
                         'password' => Hash::make('Undira2026'),
-                        'role' => 'karyawan',
+                        'role' => $role, // Legacy column
                     ]);
+                    // Assign Spatie role based on jabatan
+                    if ($role === 'dosen_tetap') {
+                        $user->assignRole('dosen_tetap');
+                    } else {
+                        $user->assignRole('karyawan');
+                    }
                     $userId = $user->id;
                     $accountsCreated++;
                 }
@@ -427,11 +468,30 @@ class KaryawanController extends Controller
                 $message .= " " . count($skipped) . " baris dilewati.";
             }
 
+            // Return JSON response for AJAX import
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $message,
+                    'imported' => $imported,
+                    'accounts_created' => $accountsCreated,
+                    'skipped' => count($skipped),
+                    'errors' => $skipped
+                ]);
+            }
+
             return redirect()->route('karyawan.index')
                 ->with('success', $message)
                 ->with('import_errors', $skipped);
 
         } catch (\Exception $e) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gagal import: ' . $e->getMessage()
+                ], 500);
+            }
+
             return redirect()->route('karyawan.index')
                 ->with('error', 'Gagal import: ' . $e->getMessage());
         }

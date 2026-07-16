@@ -115,6 +115,9 @@
                                                     >
                                                         <option value="">-</option>
                                                         @foreach($shifts as $shift)
+                                                            @if(in_array($shift->kode_shift, ['LIB', 'CB']))
+                                                                @continue
+                                                            @endif
                                                             <option 
                                                                 value="{{ $shift->id }}" 
                                                                 {{ $schedule && $schedule->shift_kerja_id == $shift->id ? 'selected' : '' }}
@@ -140,6 +143,9 @@
                         <h6 class="fw-bold">Legenda Shift:</h6>
                         <div class="d-flex gap-3 flex-wrap">
                             @foreach($shifts as $shift)
+                                @if(in_array($shift->kode_shift, ['LIB', 'CB']))
+                                    @continue
+                                @endif
                                 <div class="d-flex align-items-center">
                                     <span class="badge me-2" style="background-color: {{ $shift->warna }}; color: white;">
                                         {{ $shift->kode_shift }}
@@ -152,6 +158,9 @@
                                     @endif
                                 </div>
                             @endforeach
+                        </div>
+                        <div class="mt-2 text-muted small">
+                            <em>Catatan: Libur dan Cuti Bersama dikelola melalui Kalender Akademik/Tahunan, bukan melalui jadwal shift.</em>
                         </div>
                     </div>
                 </div>

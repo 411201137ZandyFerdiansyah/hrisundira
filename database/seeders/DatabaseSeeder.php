@@ -11,6 +11,8 @@ use App\Models\JenisCuti;
 use App\Models\Absensi;
 use App\Models\Rekrutmen;
 use App\Models\Pengumuman;
+use App\Models\AturanJamKerja;
+use App\Models\KalenderAkademik;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Carbon\Carbon;
@@ -19,38 +21,52 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // Run role and permission seeder first
+        $this->call(RolePermissionSeeder::class);
+        
+        // Run attendance settings seeder
+        $this->call(PengaturanAbsensiSeeder::class);
+
         // === USERS ===
-        $admin = User::create([
-            'name' => 'Super Admin',
-            'email' => 'admin@hris.com',
-            'password' => Hash::make('password'),
-            'role' => 'superadmin',
-            'is_active' => true,
-        ]);
+        $admin = User::firstOrCreate(
+            ['email' => 'admin@hris.com'],
+            [
+                'name' => 'Super Admin',
+                'password' => Hash::make('password'),
+                'role' => 'superadmin',
+                'is_active' => true,
+            ]
+        );
 
-        $hrd = User::create([
-            'name' => 'Siti Rahayu',
-            'email' => 'hrd@hris.com',
-            'password' => Hash::make('password'),
-            'role' => 'hrd',
-            'is_active' => true,
-        ]);
+        $hrd = User::firstOrCreate(
+            ['email' => 'hrd@hris.com'],
+            [
+                'name' => 'Siti Rahayu',
+                'password' => Hash::make('password'),
+                'role' => 'hrd',
+                'is_active' => true,
+            ]
+        );
 
-        $manager = User::create([
-            'name' => 'Budi Santoso',
-            'email' => 'manager@hris.com',
-            'password' => Hash::make('password'),
-            'role' => 'manager',
-            'is_active' => true,
-        ]);
+        $manager = User::firstOrCreate(
+            ['email' => 'manager@hris.com'],
+            [
+                'name' => 'Budi Santoso',
+                'password' => Hash::make('password'),
+                'role' => 'manager',
+                'is_active' => true,
+            ]
+        );
 
-        $karyawanUser = User::create([
-            'name' => 'Ahmad Fauzi',
-            'email' => 'karyawan@hris.com',
-            'password' => Hash::make('password'),
-            'role' => 'karyawan',
-            'is_active' => true,
-        ]);
+        $karyawanUser = User::firstOrCreate(
+            ['email' => 'karyawan@hris.com'],
+            [
+                'name' => 'Ahmad Fauzi',
+                'password' => Hash::make('password'),
+                'role' => 'karyawan',
+                'is_active' => true,
+            ]
+        );
 
         // === DEPARTEMEN ===
         $depts = [
@@ -60,7 +76,7 @@ class DatabaseSeeder extends Seeder
             ['kode' => 'MKT', 'nama_departemen' => 'Marketing',              'deskripsi' => 'Divisi pemasaran'],
             ['kode' => 'OPS', 'nama_departemen' => 'Operations',             'deskripsi' => 'Divisi operasional'],
         ];
-        foreach ($depts as $d) Departemen::create($d);
+        foreach ($depts as $d) Departemen::firstOrCreate(['kode' => $d['kode']], $d);
 
         $dIT  = Departemen::where('kode', 'IT')->first();
         $dHR  = Departemen::where('kode', 'HR')->first();
@@ -83,20 +99,20 @@ class DatabaseSeeder extends Seeder
             ['kode'=>'OPS-SPV','nama_jabatan'=>'Operations Supervisor','departemen_id'=>$dOPS->id,'level'=>'supervisor','gaji_min'=>6000000, 'gaji_max'=>10000000],
             ['kode'=>'OPS-STF','nama_jabatan'=>'Operations Staff',   'departemen_id'=>$dOPS->id, 'level'=>'staff',      'gaji_min'=>4000000, 'gaji_max'=>6000000],
         ];
-        foreach ($jabatanData as $j) Jabatan::create($j);
+        foreach ($jabatanData as $j) Jabatan::firstOrCreate(['kode' => $j['kode']], $j);
 
         // === SHIFT KERJA ===
-        $shiftPagi = ShiftKerja::create(['nama_shift'=>'Shift Pagi',  'jam_masuk'=>'08:00:00','jam_keluar'=>'17:00:00','toleransi_terlambat'=>15]);
-        $shiftSiang = ShiftKerja::create(['nama_shift'=>'Shift Siang', 'jam_masuk'=>'12:00:00','jam_keluar'=>'21:00:00','toleransi_terlambat'=>15]);
-        $shiftMalam = ShiftKerja::create(['nama_shift'=>'Shift Malam', 'jam_masuk'=>'21:00:00','jam_keluar'=>'06:00:00','toleransi_terlambat'=>15]);
+        $shiftPagi = ShiftKerja::firstOrCreate(['nama_shift'=>'Shift Pagi'],  ['jam_masuk'=>'08:00:00','jam_keluar'=>'17:00:00','toleransi_terlambat'=>15]);
+        $shiftSiang = ShiftKerja::firstOrCreate(['nama_shift'=>'Shift Siang'], ['jam_masuk'=>'12:00:00','jam_keluar'=>'21:00:00','toleransi_terlambat'=>15]);
+        $shiftMalam = ShiftKerja::firstOrCreate(['nama_shift'=>'Shift Malam'], ['jam_masuk'=>'21:00:00','jam_keluar'=>'06:00:00','toleransi_terlambat'=>15]);
 
         // === JENIS CUTI ===
-        JenisCuti::create(['nama_cuti'=>'Cuti Tahunan',     'max_hari_pertahun'=>12, 'perlu_dokumen'=>false,'potong_gaji'=>false]);
-        JenisCuti::create(['nama_cuti'=>'Cuti Sakit',       'max_hari_pertahun'=>14, 'perlu_dokumen'=>true, 'potong_gaji'=>false]);
-        JenisCuti::create(['nama_cuti'=>'Cuti Melahirkan',  'max_hari_pertahun'=>90, 'perlu_dokumen'=>true, 'potong_gaji'=>false]);
-        JenisCuti::create(['nama_cuti'=>'Cuti Bersama',     'max_hari_pertahun'=>5,  'perlu_dokumen'=>false,'potong_gaji'=>false]);
-        JenisCuti::create(['nama_cuti'=>'Cuti Tanpa Gaji',  'max_hari_pertahun'=>30, 'perlu_dokumen'=>false,'potong_gaji'=>true]);
-        JenisCuti::create(['nama_cuti'=>'Izin Penting',     'max_hari_pertahun'=>3,  'perlu_dokumen'=>false,'potong_gaji'=>false]);
+        JenisCuti::firstOrCreate(['nama_cuti'=>'Cuti Tahunan'],     ['max_hari_pertahun'=>12, 'perlu_dokumen'=>false,'potong_gaji'=>false]);
+        JenisCuti::firstOrCreate(['nama_cuti'=>'Cuti Sakit'],       ['max_hari_pertahun'=>14, 'perlu_dokumen'=>true, 'potong_gaji'=>false]);
+        JenisCuti::firstOrCreate(['nama_cuti'=>'Cuti Melahirkan'],  ['max_hari_pertahun'=>90, 'perlu_dokumen'=>true, 'potong_gaji'=>false]);
+        JenisCuti::firstOrCreate(['nama_cuti'=>'Cuti Bersama'],     ['max_hari_pertahun'=>5,  'perlu_dokumen'=>false,'potong_gaji'=>false]);
+        JenisCuti::firstOrCreate(['nama_cuti'=>'Cuti Tanpa Gaji'],  ['max_hari_pertahun'=>30, 'perlu_dokumen'=>false,'potong_gaji'=>true]);
+        JenisCuti::firstOrCreate(['nama_cuti'=>'Izin Penting'],     ['max_hari_pertahun'=>3,  'perlu_dokumen'=>false,'potong_gaji'=>false]);
 
         // === KARYAWAN ===
         $jabIT  = Jabatan::where('kode','IT-DEV')->first();
@@ -118,7 +134,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($karyawanList as $k) {
-            Karyawan::create(array_merge($k, ['status_aktif'=>'aktif','email'=>null]));
+            Karyawan::firstOrCreate(['nip' => $k['nip']], array_merge($k, ['status_aktif'=>'aktif','email'=>null]));
         }
 
         // === ABSENSI (7 hari terakhir) ===
@@ -137,16 +153,17 @@ class DatabaseSeeder extends Seeder
                     $jamMasuk = Carbon::parse($date->format('Y-m-d') . ' 08:00:00')->addMinutes($menit)->format('H:i:s');
                     $jamKeluar = '17:00:00';
                 }
-                Absensi::create([
-                    'karyawan_id'     => $k->id,
-                    'shift_id'        => $shift->id,
-                    'tanggal'         => $date,
-                    'jam_masuk'       => $jamMasuk,
-                    'jam_keluar'      => $jamKeluar,
-                    'status'          => $status,
-                    'menit_terlambat' => $menit,
-                    'jam_kerja'       => $jamMasuk ? 8 : 0,
-                ]);
+                Absensi::firstOrCreate(
+                    ['karyawan_id' => $k->id, 'tanggal' => $date],
+                    [
+                        'shift_id'        => $shift->id,
+                        'jam_masuk'       => $jamMasuk,
+                        'jam_keluar'      => $jamKeluar,
+                        'status'          => $status,
+                        'menit_terlambat' => $menit,
+                        'jam_kerja'       => $jamMasuk ? 8 : 0,
+                    ]
+                );
             }
         }
 
@@ -158,36 +175,117 @@ class DatabaseSeeder extends Seeder
             ['judul_posisi'=>'Marketing & Admisi Officer','departemen_id'=>$dMKT->id,'jabatan_id'=>Jabatan::where('kode','MKT-STF')->first()->id,'jumlah_dibutuhkan'=>2,'jenis_pekerjaan'=>'full_time','gaji_min'=>4000000,'gaji_max'=>6000000,'status'=>'aktif','tanggal_buka'=>now()->subDays(1)->toDateString(),'tanggal_tutup'=>now()->addDays(30)->toDateString(),'deskripsi_pekerjaan'=>"Bergabunglah dengan tim Marketing UNDIRA untuk memperluas jangkauan kampus.\n\n- Menangani promosi penerimaan mahasiswa baru\n- Melakukan kunjungan ke sekolah-sekolah\n- Mengelola media sosial kampus\n- Membuat konten promosi yang menarik\n- Membantu event penerimaan mahasiswa baru",'persyaratan'=>"- Pendidikan minimal S1 semua jurusan\n- Pengalaman di bidang marketing / promosi diutamakan\n- Percaya diri, komunikatif, dan berpenampilan menarik\n- Bersedia melakukan perjalanan dinas\n- Menguasai media sosial dan desain dasar"],
         ];
         foreach ($rekrutmenData as $r) {
-            Rekrutmen::create(array_merge($r, ['dibuat_oleh' => $hrd->id]));
+            Rekrutmen::firstOrCreate(['judul_posisi' => $r['judul_posisi']], array_merge($r, ['dibuat_oleh' => $hrd->id]));
         }
 
         // === PENGUMUMAN ===
-        Pengumuman::create([
-            'judul'        => 'Selamat Datang di HRIS',
-            'konten'       => 'Sistem Informasi SDM telah berhasil diimplementasikan. Semua karyawan dapat mengakses sistem untuk absensi, pengajuan cuti, dan layanan HR lainnya.',
-            'prioritas'    => 'tinggi',
-            'target_role'  => 'all',
-            'author_id'    => $admin->id,
-            'tanggal_mulai'=> now()->toDateString(),
-            'is_active'    => true,
-        ]);
-        Pengumuman::create([
-            'judul'        => 'Reminder: Pengajuan Cuti Online',
-            'konten'       => 'Mulai bulan ini, semua pengajuan cuti wajib melalui sistem HRIS. Tidak ada pengajuan manual melalui form fisik.',
-            'prioritas'    => 'normal',
-            'target_role'  => 'all',
-            'author_id'    => $hrd->id,
-            'tanggal_mulai'=> now()->toDateString(),
-            'is_active'    => true,
-        ]);
-        Pengumuman::create([
-            'judul'        => 'Jadwal Evaluasi KPI Q2 2025',
-            'konten'       => 'Evaluasi KPI triwulan 2 akan dilaksanakan minggu depan. Pastikan semua target sudah diinput ke sistem.',
-            'prioritas'    => 'urgent',
-            'target_role'  => 'manager',
-            'author_id'    => $admin->id,
-            'tanggal_mulai'=> now()->toDateString(),
-            'is_active'    => true,
-        ]);
+        Pengumuman::firstOrCreate(
+            ['judul' => 'Selamat Datang di HRIS'],
+            [
+                'konten'       => 'Sistem Informasi SDM telah berhasil diimplementasikan. Semua karyawan dapat mengakses sistem untuk absensi, pengajuan cuti, dan layanan HR lainnya.',
+                'prioritas'    => 'tinggi',
+                'target_role'  => 'all',
+                'author_id'    => $admin->id,
+                'tanggal_mulai'=> now()->toDateString(),
+                'is_active'    => true,
+            ]
+        );
+        Pengumuman::firstOrCreate(
+            ['judul' => 'Reminder: Pengajuan Cuti Online'],
+            [
+                'konten'       => 'Mulai bulan ini, semua pengajuan cuti wajib melalui sistem HRIS. Tidak ada pengajuan manual melalui form fisik.',
+                'prioritas'    => 'normal',
+                'target_role'  => 'all',
+                'author_id'    => $hrd->id,
+                'tanggal_mulai'=> now()->toDateString(),
+                'is_active'    => true,
+            ]
+        );
+        Pengumuman::firstOrCreate(
+            ['judul' => 'Jadwal Evaluasi KPI Q2 2025'],
+            [
+                'konten'       => 'Evaluasi KPI triwulan 2 akan dilaksanakan minggu depan. Pastikan semua target sudah diinput ke sistem.',
+                'prioritas'    => 'urgent',
+                'target_role'  => 'manager',
+                'author_id'    => $admin->id,
+                'tanggal_mulai'=> now()->toDateString(),
+                'is_active'    => true,
+            ]
+        );
+
+        // === KALENDER AKADEMIK ===
+        KalenderAkademik::firstOrCreate(
+            ['nama_periode' => 'Ganjil 2025/2026'],
+            [
+                'tanggal_mulai' => '2025-09-01',
+                'tanggal_selesai' => '2026-01-31',
+                'status' => 'aktif',
+                'keterangan' => 'Periode perkuliahan ganjil tahun ajaran 2025/2026',
+                'is_perkuliahan_aktif' => true,
+                'is_active' => true,
+                'created_by' => $admin->id,
+            ]
+        );
+
+        KalenderAkademik::firstOrCreate(
+            ['nama_periode' => 'Genap 2025/2026'],
+            [
+                'tanggal_mulai' => '2026-02-01',
+                'tanggal_selesai' => '2026-06-30',
+                'status' => 'aktif',
+                'keterangan' => 'Periode perkuliahan genap tahun ajaran 2025/2026',
+                'is_perkuliahan_aktif' => true,
+                'is_active' => true,
+                'created_by' => $admin->id,
+            ]
+        );
+
+        // === ATURAN JAM KERJA ===
+        // Default rules for all departments
+        $hariKerja = ['senin', 'selasa', 'rabu', 'kamis', 'jumat'];
+        foreach ($hariKerja as $hari) {
+            AturanJamKerja::firstOrCreate(
+                ['departemen_id' => null, 'hari_kerja' => $hari, 'status_akademik' => 'aktif'],
+                [
+                    'jam_masuk' => '08:00:00',
+                    'jam_pulang' => '17:00:00',
+                    'durasi' => 8,
+                    'is_khusus' => false,
+                    'keterangan' => 'Jam kerja normal hari ' . $hari,
+                    'is_active' => true,
+                    'created_by' => $admin->id,
+                ]
+            );
+        }
+
+        // Special rules for exam periods (5 hours)
+        foreach ($hariKerja as $hari) {
+            AturanJamKerja::firstOrCreate(
+                ['departemen_id' => null, 'hari_kerja' => $hari, 'status_akademik' => 'ujian'],
+                [
+                    'jam_masuk' => '08:00:00',
+                    'jam_pulang' => '13:00:00',
+                    'durasi' => 5,
+                    'is_khusus' => true,
+                    'keterangan' => 'Jam kerja selama ujian (5 jam)',
+                    'is_active' => true,
+                    'created_by' => $admin->id,
+                ]
+            );
+        }
+
+        // Saturday rules for IT department (optional)
+        AturanJamKerja::firstOrCreate(
+            ['departemen_id' => $dIT->id, 'hari_kerja' => 'sabtu', 'status_akademik' => 'aktif'],
+            [
+                'jam_masuk' => '09:00:00',
+                'jam_pulang' => '14:00:00',
+                'durasi' => 5,
+                'is_khusus' => true,
+                'keterangan' => 'Jam kerja khusus hari Sabtu untuk IT',
+                'is_active' => true,
+                'created_by' => $admin->id,
+            ]
+        );
     }
 }

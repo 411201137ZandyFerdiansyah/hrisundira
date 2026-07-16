@@ -122,7 +122,7 @@ $bulanNama = ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agust
                             @if(in_array($c->status, ['pending', 'disetujui', 'ditolak']) && auth()->user()->canApproveByJabatan() && (auth()->user()->isAdminOrHrd() || auth()->user()->isApproverFor($c->karyawan)))
                                 <button class="btn btn-outline-warning btn-sm" title="Batalkan" onclick="batalkanForm({{ $c->id }})"><i class="fa-solid fa-ban"></i></button>
                             @endif
-                            @if($c->status === 'pending' && (auth()->user()->isKaryawan() && auth()->user()->karyawan?->id === $c->karyawan_id))
+                            @if($c->status === 'pending' && (auth()->user()->isKaryawanOrStaffOrAtasan() && auth()->user()->karyawan?->id === $c->karyawan_id))
                             <form action="{{ route('cuti.destroy', $c) }}" method="POST" onsubmit="return confirm('Hapus pengajuan ini?')">
                                 @csrf @method('DELETE')
                                 <button class="btn btn-outline-danger btn-sm" title="Hapus"><i class="fa-solid fa-trash"></i></button>

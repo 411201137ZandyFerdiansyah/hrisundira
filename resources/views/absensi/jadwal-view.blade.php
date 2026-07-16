@@ -61,16 +61,19 @@
 
         <!-- Legend -->
         <div id="jvLegend" class="px-4 py-2 border-bottom d-flex align-items-center gap-3 flex-wrap" style="background:#fff;display:none!important;">
-            <span class="small fw-semibold text-muted">Shift:</span>
-            <span class="badge" style="background:#EDE9FE;color:#5B21B6;font-size:0.72rem;">S1 = Shift Satu</span>
-            <span class="badge" style="background:#DBEAFE;color:#1E40AF;font-size:0.72rem;">P = Shift Pagi</span>
-            <span class="badge" style="background:#FEF3C7;color:#92400E;font-size:0.72rem;">Si = Shift Siang</span>
-            <span class="badge" style="background:#FFEDD5;color:#9A3412;font-size:0.72rem;">So = Shift Sore</span>
-            <span class="badge" style="background:#F0FDF4;color:#166534;font-size:0.72rem;">F = Fleksibel</span>
-            <span class="badge" style="background:#1E293B;color:#E2E8F0;font-size:0.72rem;">M = Shift Malam</span>
+            <span class="small fw-semibold text-muted">Kode Shift:</span>
+            <span class="badge" style="background:#EDE9FE;color:#5B21B6;font-size:0.72rem;">S1 = Shift 1 (8 Jam)</span>
+            <span class="badge" style="background:#DBEAFE;color:#1E40AF;font-size:0.72rem;">S2 = Shift 2 (8 Jam)</span>
+            <span class="badge" style="background:#FEF3C7;color:#92400E;font-size:0.72rem;">S3 = Shift 3 (8 Jam)</span>
+            <span class="badge" style="background:#FFEDD5;color:#9A3412;font-size:0.72rem;">S4 = Shift 4 (8 Jam)</span>
+            <span class="badge" style="background:#FCE7F3;color:#BE185D;font-size:0.72rem;">S5 = Shift 5 (5 Jam)</span>
+            <span class="badge" style="background:#ECFEFF;color:#0E7490;font-size:0.72rem;">S6 = Shift 6 (5 Jam)</span>
+            <span class="badge" style="background:#ECFCCB;color:#4D7C0F;font-size:0.72rem;">S7 = Shift 7 (6 Jam)</span>
+            <span class="badge" style="background:#FFEDD5;color:#C2410C;font-size:0.72rem;">S8 = Shift 8 (6 Jam)</span>
+            <span class="badge" style="background:#F0FDF4;color:#166534;font-size:0.72rem;">REG = Reguler</span>
             <span class="badge" style="background:#FEF9C3;color:#713F12;font-size:0.72rem;">CB = Cuti Bersama</span>
             <span class="badge" style="background:#FEE2E2;color:#991B1B;font-size:0.72rem;">L = Libur</span>
-            <span class="badge bg-secondary" style="font-size:0.72rem;">— = Tidak Ada Jadwal</span>
+            <span class="badge bg-secondary" style="font-size:0.72rem;">— = Kosong</span>
         </div>
 
         <div class="card-body px-4 pb-4 pt-3">
@@ -186,25 +189,35 @@
 function jvGetShiftAbbr(shift) {
     if (!shift) return '';
     const nm = shift.nama_shift.toLowerCase();
-    if (nm.includes('fleksibel') || nm.includes('flex')) return 'F';
-    if (nm.includes('satu') || nm.includes('one')) return 'S1';
-    if (nm.includes('pagi') || nm.includes('morning')) return 'P';
-    if (nm.includes('siang') || nm.includes('afternoon')) return 'Si';
-    if (nm.includes('sore') || nm.includes('evening')) return 'So';
-    if (nm.includes('malam') || nm.includes('night')) return 'M';
+    if (nm.includes('shift 1') || nm.includes('satu') || nm.includes('one')) return 'S1';
+    if (nm.includes('shift 2') || nm.includes('dua') || nm.includes('two')) return 'S2';
+    if (nm.includes('shift 3') || nm.includes('tiga') || nm.includes('three')) return 'S3';
+    if (nm.includes('shift 4') || nm.includes('empat') || nm.includes('four')) return 'S4';
+    if (nm.includes('shift 5') || nm.includes('lima') || nm.includes('five')) return 'S5';
+    if (nm.includes('shift 6') || nm.includes('enam') || nm.includes('six')) return 'S6';
+    if (nm.includes('shift 7') || nm.includes('tujuh') || nm.includes('seven')) return 'S7';
+    if (nm.includes('shift 8') || nm.includes('delapan') || nm.includes('eight')) return 'S8';
+    if (nm.includes('reguler') || nm.includes('regular') || nm.includes('reg')) return 'REG';
     const hour = parseInt(shift.jam_masuk.split(':')[0]);
-    if (hour >= 5 && hour < 10) return 'P';
-    if (hour >= 10 && hour < 14) return 'Si';
-    if (hour >= 14 && hour < 18) return 'So';
-    return 'M';
+    const minute = parseInt(shift.jam_masuk.split(':')[1]);
+    // Based on actual shift times from database
+    if (hour === 7 && minute === 0) return 'S1';  // 07:00-15:00 (8 jam)
+    if (hour === 8 && minute === 0) return 'S2'; // 08:00-16:00 (8 jam)
+    if (hour === 10 && minute === 0) return 'S3'; // 10:00-18:00 (8 jam)
+    if (hour === 14 && minute === 0) return 'S4'; // 14:00-22:00 (8 jam)
+    if (hour >= 22 || hour < 7) return 'S4'; // Night shift
+    return 'REG';
 }
 function jvShiftStyle(abbr) {
-    if (abbr === 'F')  return { bg:'#F0FDF4', fg:'#166534' };
     if (abbr === 'S1') return { bg:'#EDE9FE', fg:'#5B21B6' };
-    if (abbr === 'P')  return { bg:'#DBEAFE', fg:'#1E40AF' };
-    if (abbr === 'Si') return { bg:'#FEF3C7', fg:'#92400E' };
-    if (abbr === 'So') return { bg:'#FFEDD5', fg:'#9A3412' };
-    if (abbr === 'M')  return { bg:'#1E293B', fg:'#E2E8F0' };
+    if (abbr === 'S2') return { bg:'#DBEAFE', fg:'#1E40AF' };
+    if (abbr === 'S3') return { bg:'#FEF3C7', fg:'#92400E' };
+    if (abbr === 'S4') return { bg:'#FFEDD5', fg:'#9A3412' };
+    if (abbr === 'S5') return { bg:'#FCE7F3', fg:'#BE185D' };
+    if (abbr === 'S6') return { bg:'#ECFEFF', fg:'#0E7490' };
+    if (abbr === 'S7') return { bg:'#ECFCCB', fg:'#4D7C0F' };
+    if (abbr === 'S8') return { bg:'#FFEDD5', fg:'#C2410C' };
+    if (abbr === 'REG') return { bg:'#F0FDF4', fg:'#166534' };
     return { bg:'#F1F5F9', fg:'#64748B' };
 }
 

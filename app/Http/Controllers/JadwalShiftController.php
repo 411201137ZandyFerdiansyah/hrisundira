@@ -18,7 +18,10 @@ class JadwalShiftController extends Controller
         $tahun = $request->tahun ?? now()->year;
         
         // Get employees who use shift (based on their job position)
-        $jabatanShift = ['Karyawan', 'Staff', 'Kepala Sub Bagian', 'Teknisi'];
+        $jabatanShift = array_merge(
+            ['Karyawan', 'Staff', 'Kepala Sub Bagian', 'Teknisi'],
+            Jabatan::DOSEN_JABATAN_NAMES
+        );
         $karyawanList = Karyawan::where('status_aktif', 'aktif')
             ->whereHas('jabatan', function($query) use ($jabatanShift) {
                 $query->whereIn('nama_jabatan', $jabatanShift);
@@ -143,7 +146,10 @@ class JadwalShiftController extends Controller
         $tanggalSelesai = $tanggalMulai->copy()->endOfMonth();
 
         // Get employees who use shift
-        $jabatanShift = ['Karyawan', 'Staff', 'Kepala Sub Bagian', 'Teknisi'];
+        $jabatanShift = array_merge(
+            ['Karyawan', 'Staff', 'Kepala Sub Bagian', 'Teknisi'],
+            Jabatan::DOSEN_JABATAN_NAMES
+        );
         $karyawanList = Karyawan::where('status_aktif', 'aktif')
             ->whereHas('jabatan', function($query) use ($jabatanShift) {
                 $query->whereIn('nama_jabatan', $jabatanShift);

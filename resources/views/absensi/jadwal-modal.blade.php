@@ -77,11 +77,22 @@
                 <!-- Shift Legend -->
                 <div id="jdLegend" style="display:none;background:#fff;border-bottom:1px solid #e2e8f0;padding:0.6rem 1.5rem;">
                     <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <span class="small fw-semibold text-muted">Shift:</span>
-                        <div id="jdLegendItems" class="d-flex flex-wrap gap-2"></div>
-                        <span class="badge" style="background:#F1F5F9;color:#64748B;font-size:0.72rem;">⬜ Libur</span>
-                        <span class="badge" style="background:#FEF9C3;color:#713F12;font-size:0.72rem;">🟡 Cuti Bersama</span>
-                        <span class="badge" style="background:#ECFDF5;color:#065F46;font-size:0.72rem;">● Sudah Ada Jadwal</span>
+                        <span class="small fw-semibold text-muted">Kode Shift:</span>
+                        <span class="badge" style="background:#EDE9FE;color:#5B21B6;font-size:0.72rem;">S1 = Shift 1 (8 Jam)</span>
+                        <span class="badge" style="background:#DBEAFE;color:#1E40AF;font-size:0.72rem;">S2 = Shift 2 (8 Jam)</span>
+                        <span class="badge" style="background:#FEF3C7;color:#92400E;font-size:0.72rem;">S3 = Shift 3 (8 Jam)</span>
+                        <span class="badge" style="background:#FFEDD5;color:#9A3412;font-size:0.72rem;">S4 = Shift 4 (8 Jam)</span>
+                        <span class="badge" style="background:#FCE7F3;color:#BE185D;font-size:0.72rem;">S5 = Shift 5 (5 Jam)</span>
+                        <span class="badge" style="background:#ECFEFF;color:#0E7490;font-size:0.72rem;">S6 = Shift 6 (5 Jam)</span>
+                        <span class="badge" style="background:#ECFCCB;color:#4D7C0F;font-size:0.72rem;">S7 = Shift 7 (6 Jam)</span>
+                        <span class="badge" style="background:#FFEDD5;color:#C2410C;font-size:0.72rem;">S8 = Shift 8 (6 Jam)</span>
+                        <span class="badge" style="background:#F0FDF4;color:#166534;font-size:0.72rem;">REG = Reguler</span>
+                        <span class="badge" style="background:#FEF9C3;color:#713F12;font-size:0.72rem;">CB = Cuti Bersama</span>
+                        <span class="badge" style="background:#FEE2E2;color:#991B1B;font-size:0.72rem;">L = Libur</span>
+                        <span class="badge bg-secondary" style="font-size:0.72rem;">— = Kosong</span>
+                        <span class="small text-muted ms-2 fst-italic">
+                            <i class="fa-solid fa-hand-pointer me-1"></i>Klik sel untuk ganti shift
+                        </span>
                     </div>
                 </div>
 
@@ -260,7 +271,6 @@ function muatKalender() {
                 jdData[tgl] = { shift_id: j.shift_id, status: j.status };
             });
             renderKalender();
-            renderLegend();
             renderTable();
             document.getElementById('jdLoading').style.display = 'none';
             document.getElementById('jdCalendarWrap').style.display = '';
@@ -458,41 +468,39 @@ function tandaiWeekendLibur() {
 function getShiftAbbr(shift) {
     if (!shift) return '';
     const nm = shift.nama_shift.toLowerCase();
-    if (nm.includes('fleksibel') || nm.includes('flex')) return 'F';
-    if (nm.includes('satu') || nm.includes('one')) return 'S1';
-    if (nm.includes('pagi') || nm.includes('morning')) return 'P';
-    if (nm.includes('siang') || nm.includes('afternoon')) return 'Si';
-    if (nm.includes('sore') || nm.includes('evening')) return 'So';
-    if (nm.includes('malam') || nm.includes('night')) return 'M';
+    if (nm.includes('shift 1') || nm.includes('satu') || nm.includes('one')) return 'S1';
+    if (nm.includes('shift 2') || nm.includes('dua') || nm.includes('two')) return 'S2';
+    if (nm.includes('shift 3') || nm.includes('tiga') || nm.includes('three')) return 'S3';
+    if (nm.includes('shift 4') || nm.includes('empat') || nm.includes('four')) return 'S4';
+    if (nm.includes('shift 5') || nm.includes('lima') || nm.includes('five')) return 'S5';
+    if (nm.includes('shift 6') || nm.includes('enam') || nm.includes('six')) return 'S6';
+    if (nm.includes('shift 7') || nm.includes('tujuh') || nm.includes('seven')) return 'S7';
+    if (nm.includes('shift 8') || nm.includes('delapan') || nm.includes('eight')) return 'S8';
+    if (nm.includes('reguler') || nm.includes('regular') || nm.includes('reg')) return 'REG';
     const hour = parseInt(shift.jam_masuk.split(':')[0]);
-    if (hour >= 5 && hour < 10) return 'P';
-    if (hour >= 10 && hour < 14) return 'Si';
-    if (hour >= 14 && hour < 18) return 'So';
-    return 'M';
+    const minute = parseInt(shift.jam_masuk.split(':')[1]);
+    // Based on actual shift times from database
+    if (hour === 7 && minute === 0) return 'S1';  // 07:00-15:00 (8 jam)
+    if (hour === 8 && minute === 0) return 'S2'; // 08:00-16:00 (8 jam)
+    if (hour === 10 && minute === 0) return 'S3'; // 10:00-18:00 (8 jam)
+    if (hour === 14 && minute === 0) return 'S4'; // 14:00-22:00 (8 jam)
+    if (hour >= 22 || hour < 7) return 'S4'; // Night shift
+    return 'REG';
 }
 
 function getShiftStyle(abbr) {
-    if (abbr === 'F')  return 'background:#F0FDF4;color:#166534;border:1px dashed #86EFAC;';
     if (abbr === 'S1') return 'background:#EDE9FE;color:#5B21B6;';
-    if (abbr === 'P')  return 'background:#DBEAFE;color:#1E40AF;';
-    if (abbr === 'Si') return 'background:#FEF3C7;color:#92400E;';
-    if (abbr === 'So') return 'background:#FFEDD5;color:#9A3412;';
-    if (abbr === 'M')  return 'background:#1E293B;color:#E2E8F0;';
+    if (abbr === 'S2') return 'background:#DBEAFE;color:#1E40AF;';
+    if (abbr === 'S3') return 'background:#FEF3C7;color:#92400E;';
+    if (abbr === 'S4') return 'background:#FFEDD5;color:#9A3412;';
+    if (abbr === 'S5') return 'background:#FCE7F3;color:#BE185D;';
+    if (abbr === 'S6') return 'background:#ECFEFF;color:#0E7490;';
+    if (abbr === 'S7') return 'background:#ECFCCB;color:#4D7C0F;';
+    if (abbr === 'S8') return 'background:#FFEDD5;color:#C2410C;';
+    if (abbr === 'REG') return 'background:#F0FDF4;color:#166534;border:1px dashed #86EFAC;';
     return 'background:#F1F5F9;color:#64748B;';
 }
 
-function renderLegend() {
-    const container = document.getElementById('jdLegendItems');
-    container.innerHTML = '';
-    JADWAL_SHIFTS.forEach(sh => {
-        const abbr = getShiftAbbr(sh);
-        const badge = document.createElement('span');
-        badge.className = 'badge';
-        badge.style.cssText = getShiftStyle(abbr) + 'font-size:0.72rem;';
-        badge.textContent = `${abbr} = ${sh.nama_shift} (${sh.jam_masuk.substring(0,5)}–${sh.jam_keluar.substring(0,5)})`;
-        container.appendChild(badge);
-    });
-}
 
 function renderTable() {
     const daysInMonth = getDaysInMonth(jdBulan, jdTahun);

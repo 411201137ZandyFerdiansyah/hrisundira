@@ -18,7 +18,7 @@
                 <p class="text-white-75 mb-0 fs-6">{{ now()->locale('id')->isoFormat('dddd, D MMMM Y') }}</p>
             </div>
             <div class="col-md-4 text-md-end mt-3 mt-md-0">
-                @if(auth()->user()->isKaryawan())
+                @if(auth()->user()->isKaryawanOrStaffOrAtasan())
                 <a href="{{ route('absensi.karyawan') }}" class="btn btn-light rounded-pill px-4 fw-semibold shadow-sm">
                     <i class="fa-solid fa-fingerprint me-2 text-primary"></i>Absensi Hari Ini
                 </a>
@@ -29,7 +29,7 @@
 </div>
 
 <!-- Quick Absensi Status for Karyawan -->
-@if(auth()->user()->isKaryawan())
+@if(auth()->user()->isKaryawanOrStaffOrAtasan() && auth()->user()->karyawan)
 @php
 $todayAbsensi = \App\Models\Absensi::where('karyawan_id', auth()->user()->karyawan->id)->whereDate('tanggal', \Carbon\Carbon::today())->first();
 $shiftHariIni = \App\Models\JadwalKaryawan::with('shift')

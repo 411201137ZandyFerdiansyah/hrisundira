@@ -35,7 +35,19 @@ class AbsensiController extends Controller
         if ($request->status) $query->where('status', $request->status);
 
         $absensi = $query->latest('tanggal')->paginate(20)->withQueryString();
-        $karyawan_list = Karyawan::where('status_aktif', 'aktif')->orderBy('nama_lengkap')->get();
+        
+        // Filter karyawan to exclude dosen tetap and structural roles
+        // Only show: Kepala Sub Bagian, Staff, and Karyawan
+        $structuralRoles = ['dosen_tetap', 'kepala_bagian', 'kepala_biro', 'direktur', 
+                           'ketua_prodi', 'sekretaris_prodi', 'kepala_lab', 'kepala_pusat',
+                           'dekan', 'wakil_rektor', 'sekretaris_rektor', 'rektor'];
+        
+        $karyawan_list = Karyawan::where('status_aktif', 'aktif')
+            ->whereHas('user', function($query) use ($structuralRoles) {
+                $query->whereNotIn('role', $structuralRoles);
+            })
+            ->orderBy('nama_lengkap')
+            ->get();
         
         // Calculate stats based on filter
         $statsDate = $request->tanggal_mulai && $request->tanggal_selesai 
@@ -66,19 +78,36 @@ class AbsensiController extends Controller
             ->latest('tanggal')
             ->get();
 
-        $jadwalHariIni = JadwalKaryawan::with('shift')
-            ->where('karyawan_id', $karyawan->id)
-            ->whereDate('tanggal', $today)
+        // Use new shift determination logic
+        $shiftHariIni = $this->getShiftForEmployee($karyawan, $today);
+        
+        // Check if it's a special day (5 hours)
+        $jadwalBulanan = JadwalShiftBulanan::where('karyawan_id', $karyawan->id)
+            ->where('tanggal', $today)
             ->first();
-
-        $shiftHariIni    = $jadwalHariIni?->shift ?? $karyawan->shift;
-        $isLiburHariIni  = $jadwalHariIni && $jadwalHariIni->status === 'libur';
+        $isKhusus = $jadwalBulanan ? $jadwalBulanan->is_khusus : false;
+        
+        // Check if it's a holiday (Libur or Cuti Bersama shift)
+        // Note: Holidays are now managed through Kalender Akademik/Tahunan, not through shift codes
+        $isLiburHariIni = false;
+        
         $earliestCheckin = null;
 
         if ($shiftHariIni && !$isLiburHariIni) {
-            $earliestCheckin = Carbon::parse($today->format('Y-m-d') . ' ' . $shiftHariIni->jam_masuk)
-                ->subHours(2)
-                ->format('H:i');
+            $jamMasukShift = ($isKhusus && $shiftHariIni->jam_masuk_khusus) 
+                ? $shiftHariIni->jam_masuk_khusus 
+                : $shiftHariIni->jam_masuk_normal;
+            
+            // Handle old column name for backward compatibility
+            if (!$jamMasukShift && isset($shiftHariIni->jam_masuk)) {
+                $jamMasukShift = $shiftHariIni->jam_masuk;
+            }
+
+            if ($jamMasukShift) {
+                $earliestCheckin = Carbon::parse($today->format('Y-m-d') . ' ' . $jamMasukShift)
+                    ->subHours(2)
+                    ->format('H:i');
+            }
         }
 
         // Cek apakah karyawan sedang cuti hari ini (pending atau disetujui)
@@ -98,7 +127,18 @@ class AbsensiController extends Controller
 
     public function create()
     {
-        $karyawan = Karyawan::where('status_aktif', 'aktif')->orderBy('nama_lengkap')->get();
+        // Filter karyawan to exclude dosen tetap and structural roles
+        // Only show: Kepala Sub Bagian, Staff, and Karyawan
+        $structuralRoles = ['dosen_tetap', 'kepala_bagian', 'kepala_biro', 'direktur', 
+                           'ketua_prodi', 'sekretaris_prodi', 'kepala_lab', 'kepala_pusat',
+                           'dekan', 'wakil_rektor', 'sekretaris_rektor', 'rektor'];
+        
+        $karyawan = Karyawan::where('status_aktif', 'aktif')
+            ->whereHas('user', function($query) use ($structuralRoles) {
+                $query->whereNotIn('role', $structuralRoles);
+            })
+            ->orderBy('nama_lengkap')
+            ->get();
         $shift = ShiftKerja::where('is_active', true)->get();
         return view('absensi.create', compact('karyawan', 'shift'));
     }
@@ -167,7 +207,7 @@ class AbsensiController extends Controller
         $existing = Absensi::where('karyawan_id', $karyawan->id)->whereDate('tanggal', $today)->first();
         if ($existing) return back()->with('error', 'Anda sudah melakukan check-in hari ini.');
 
-        // Cek jadwal hari ini dari tabel jadwal_karyawan
+        // Cek jadwal hari ini dari tabel jadwal_karyawan (legacy)
         $jadwalHariIni = JadwalKaryawan::with('shift')
             ->where('karyawan_id', $karyawan->id)
             ->whereDate('tanggal', $today)
@@ -190,20 +230,38 @@ class AbsensiController extends Controller
             );
         }
 
-        // Prioritaskan shift dari jadwal, fallback ke shift default karyawan
-        $shift   = $jadwalHariIni?->shift ?? $karyawan->shift;
-        $shiftId = $jadwalHariIni?->shift_id ?? $karyawan->shift?->id;
+        // Use new shift determination logic
+        $shift = $this->getShiftForEmployee($karyawan, $today);
+        
+        // Check if it's a special day (5 hours)
+        $jadwalBulanan = JadwalShiftBulanan::where('karyawan_id', $karyawan->id)
+            ->where('tanggal', $today)
+            ->first();
+        $isKhusus = $jadwalBulanan ? $jadwalBulanan->is_khusus : false;
+        
+        $shiftId = $shift ? $shift->id : null;
 
         // Cek batas waktu paling awal check-in (2 jam sebelum shift)
         if ($shift) {
-            $earliestCheckin = Carbon::parse($today->format('Y-m-d') . ' ' . $shift->jam_masuk)->subHours(2);
-            if (Carbon::now()->lt($earliestCheckin)) {
-                $jamBisa  = $earliestCheckin->format('H:i');
-                $jamShift = substr($shift->jam_masuk, 0, 5);
-                return back()->with('error_early',
-                    "Belum bisa check-in. Shift <strong>{$shift->nama_shift}</strong> dimulai pukul <strong>{$jamShift}</strong>. " .
-                    "Check-in diperbolehkan mulai pukul <strong>{$jamBisa}</strong>."
-                );
+            $jamMasukShift = ($isKhusus && $shift->jam_masuk_khusus) 
+                ? $shift->jam_masuk_khusus 
+                : $shift->jam_masuk_normal;
+            
+            // Handle old column name for backward compatibility
+            if (!$jamMasukShift && isset($shift->jam_masuk)) {
+                $jamMasukShift = $shift->jam_masuk;
+            }
+
+            if ($jamMasukShift) {
+                $earliestCheckin = Carbon::parse($today->format('Y-m-d') . ' ' . $jamMasukShift)->subHours(2);
+                if (Carbon::now()->lt($earliestCheckin)) {
+                    $jamBisa  = $earliestCheckin->format('H:i');
+                    $jamShift = substr($jamMasukShift, 0, 5);
+                    return back()->with('error_early',
+                        "Belum bisa check-in. Shift <strong>{$shift->nama_shift}</strong> dimulai pukul <strong>{$jamShift}</strong>. " .
+                        "Check-in diperbolehkan mulai pukul <strong>{$jamBisa}</strong>."
+                    );
+                }
             }
         }
 
@@ -223,7 +281,7 @@ class AbsensiController extends Controller
 
         $sekarang   = Carbon::now();
         $jamMasukNow = $sekarang->format('H:i:s');
-        $statusCalc  = $this->hitungStatusMasuk($sekarang, $shift, $today->format('Y-m-d'));
+        $statusCalc  = $this->hitungStatusMasuk($sekarang, $shift, $today->format('Y-m-d'), $isKhusus);
 
         $fotoMasuk = null;
         if ($request->hasFile('foto_masuk')) {
@@ -328,6 +386,86 @@ class AbsensiController extends Controller
     }
 
     /**
+     * Get shift for employee on specific date considering all rules
+     * Priority: Jadwal Shift Bulanan > Aturan Jam Kerja > Default Shift
+     * For Dosen Tetap and Structural roles: automatically use Shift Reguler
+     */
+    private function getShiftForEmployee(Karyawan $karyawan, Carbon $tanggal): ?ShiftKerja
+    {
+        // Check if employee is dosen tetap or structural role
+        $structuralRoles = ['dosen_tetap', 'kepala_bagian', 'kepala_biro', 'direktur', 
+                           'ketua_prodi', 'sekretaris_prodi', 'kepala_lab', 'kepala_pusat',
+                           'dekan', 'wakil_rektor', 'sekretaris_rektor', 'rektor'];
+        
+        if ($karyawan->user && in_array($karyawan->user->role, $structuralRoles)) {
+            // Automatically use Shift Reguler for dosen and structural roles
+            return ShiftKerja::where('nama_shift', 'like', '%reguler%')
+                ->orWhere('kode_shift', 'REG')
+                ->orWhere('kode_shift', 'R')
+                ->first();
+        }
+
+        // 1. Check Jadwal Shift Bulanan first
+        $jadwalBulanan = JadwalShiftBulanan::where('karyawan_id', $karyawan->id)
+            ->where('tanggal', $tanggal)
+            ->with('shiftKerja')
+            ->first();
+
+        if ($jadwalBulanan && $jadwalBulanan->shiftKerja) {
+            return $jadwalBulanan->shiftKerja;
+        }
+
+        // 2. Check if employee uses shift system
+        if ($karyawan->jabatan && $karyawan->jabatan->gunakan_shift) {
+            // For shift-based employees, return null if no schedule found
+            return null;
+        }
+
+        // 3. Check Aturan Jam Kerja for non-shift employees
+        $hariKerja = strtolower($tanggal->format('l')); // monday, tuesday, etc.
+        $hariIndo = [
+            'monday' => 'senin',
+            'tuesday' => 'selasa',
+            'wednesday' => 'rabu',
+            'thursday' => 'kamis',
+            'friday' => 'jumat',
+            'saturday' => 'sabtu',
+            'sunday' => 'minggu',
+        ];
+        $hariIndo = $hariIndo[$hariKerja] ?? $hariKerja;
+
+        // Get academic calendar status
+        $kalenderAkademik = KalenderAkademik::where('tanggal_mulai', '<=', $tanggal)
+            ->where('tanggal_selesai', '>=', $tanggal)
+            ->where('is_active', true)
+            ->first();
+
+        $statusAkademik = $kalenderAkademik ? $kalenderAkademik->status : 'aktif';
+
+        // Check work rules
+        $aturan = AturanJamKerja::where('departemen_id', $karyawan->departemen_id)
+            ->where('hari_kerja', $hariIndo)
+            ->where('status_akademik', $statusAkademik)
+            ->where('is_active', true)
+            ->first();
+
+        if ($aturan && $aturan->jam_masuk) {
+            // Create a temporary shift object from the rule
+            $tempShift = new ShiftKerja([
+                'jam_masuk_normal' => $aturan->jam_masuk,
+                'jam_pulang_normal' => $aturan->jam_pulang,
+                'toleransi_terlambat' => 15,
+                'batas_terlambat' => 120,
+                'is_fleksibel' => false,
+            ]);
+            return $tempShift;
+        }
+
+        // 4. Fallback to default shift
+        return $karyawan->shift;
+    }
+
+    /**
      * Hitung status dan potongan berdasarkan jam masuk vs shift
      * Returns: ['status', 'menit_terlambat', 'potongan_penuh']
      *
@@ -336,7 +474,7 @@ class AbsensiController extends Controller
      * - masuk > toleransi & <= batas_terlambat  → terlambat, menit>0,  potongan_penuh=false
      * - masuk > batas_terlambat (default 120m)  → terlambat, menit>0,  potongan_penuh=true (potong 100% indeks)
      */
-    private function hitungStatusMasuk(Carbon $jamMasuk, ?ShiftKerja $shift, string $tanggal): array
+    private function hitungStatusMasuk(Carbon $jamMasuk, ?ShiftKerja $shift, string $tanggal, bool $isKhusus = false): array
     {
         // Shift fleksibel: tidak ada jam tetap, selalu hadir normal, tidak ada potongan
         if ($shift && $shift->is_fleksibel) {
@@ -349,7 +487,21 @@ class AbsensiController extends Controller
             $toleransi      = 15;
             $batasTerlambat = 120;
         } else {
-            $jamShift       = Carbon::parse($tanggal . ' ' . $shift->jam_masuk);
+            // Use jam_masuk_khusus if isKhusus is true and it's set, otherwise use jam_masuk_normal
+            $jamMasukShift = ($isKhusus && $shift->jam_masuk_khusus) 
+                ? $shift->jam_masuk_khusus 
+                : $shift->jam_masuk_normal;
+            
+            // Handle old column name for backward compatibility
+            if (!$jamMasukShift && isset($shift->jam_masuk)) {
+                $jamMasukShift = $shift->jam_masuk;
+            }
+
+            if (!$jamMasukShift) {
+                return ['status' => 'hadir', 'menit_terlambat' => 0, 'potongan_penuh' => false];
+            }
+
+            $jamShift       = Carbon::parse($tanggal . ' ' . $jamMasukShift);
             $toleransi      = $shift->toleransi_terlambat ?? 15;
             $batasTerlambat = $shift->batas_terlambat ?? 120;
         }
@@ -396,6 +548,11 @@ class AbsensiController extends Controller
 
         if (!$absensi) return back()->with('error', 'Anda belum melakukan check-in.');
         if ($absensi->jam_keluar) return back()->with('error', 'Anda sudah melakukan check-out.');
+
+        // Check if user can check out based on new attendance rules
+        if (!$absensi->canCheckOut()) {
+            return back()->with('error', $absensi->getCheckOutRestrictionMessage());
+        }
 
         // Validasi Geofencing sebelum check-out
         if ($request->lat && $request->lng) {
@@ -517,8 +674,8 @@ class AbsensiController extends Controller
             \Carbon\Carbon::parse($request->tanggal_selesai) : 
             now()->endOfMonth();
         
-        // Jika user adalah karyawan, hanya tampilkan data sendiri
-        if (auth()->user()->isKaryawan()) {
+        // Jika user adalah karyawan/staff/dosen/atasan, hanya tampilkan data sendiri
+        if (auth()->user()->isKaryawanOrStaffOrAtasan()) {
             $karyawan = collect([auth()->user()->karyawan])->map(function($karyawan) use ($tanggalMulai, $tanggalSelesai) {
                 $karyawan->load(['absensi' => function($q) use ($tanggalMulai, $tanggalSelesai) {
                     $q->whereBetween('tanggal', [$tanggalMulai, $tanggalSelesai]);
@@ -739,6 +896,17 @@ class AbsensiController extends Controller
         $sessionKey = $errors ? 'warning' : 'success';
         if ($errors) {
             session()->flash('import_errors', array_slice($errors, 0, 20));
+        }
+
+        // Return JSON response for AJAX import
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'imported' => $imported,
+                'skipped' => $skipped,
+                'errors' => array_slice($errors, 0, 20)
+            ]);
         }
 
         return back()->with($sessionKey, $msg);

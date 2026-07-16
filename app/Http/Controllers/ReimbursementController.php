@@ -7,6 +7,7 @@ use App\Models\Karyawan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class ReimbursementController extends Controller
@@ -172,5 +173,188 @@ class ReimbursementController extends Controller
         ]);
 
         return back()->with('success', 'Reimbursement berhasil dibatalkan.');
+    }
+
+    public function import(Request $request)
+    {
+        if (!auth()->user()->isAdminOrHrd()) {
+            abort(403, 'Hanya Admin/HRD yang dapat mengimport data.');
+        }
+
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls|max:10240',
+        ]);
+
+        $file = $request->file('file');
+
+        try {
+            $reader = new \PhpOffice\PhpSpreadsheet\Reader\Xlsx();
+            $spreadsheet = $reader->load($file->getPathname());
+            $worksheet = $spreadsheet->getActiveSheet();
+            $rows = $worksheet->toArray();
+            $header = array_shift($rows);
+            
+            // Normalize headers (trim)
+            $header = array_map(function($h) {
+                return trim($h);
+            }, $header);
+            
+            // Check if required columns exist
+            $requiredColumns = ['Nama', 'Kategori', 'Tanggal Pengeluaran', 'Jumlah', 'Keterangan'];
+            $missingColumns = [];
+            foreach ($requiredColumns as $col) {
+                if (!in_array($col, $header)) {
+                    $missingColumns[] = $col;
+                }
+            }
+            
+            if (!empty($missingColumns)) {
+                return back()->with('error', 'Kolom tidak ditemukan di file Excel: ' . implode(', ', $missingColumns) . '. Header yang ditemukan: ' . implode(', ', $header));
+            }
+            
+            $imported = 0;
+            $errors = [];
+
+            DB::beginTransaction();
+
+            foreach ($rows as $row) {
+                if (empty(array_filter($row))) continue;
+
+                $data = array_combine($header, $row);
+
+                // Find karyawan by nama (case-insensitive and trim)
+                $nama = trim($data['Nama'] ?? '');
+                $karyawan = Karyawan::where('nama_lengkap', 'like', '%' . $nama . '%')->first();
+                if (!$karyawan) {
+                    $errors[] = "Nama '{$nama}' tidak ditemukan";
+                    continue;
+                }
+
+                // Validate kategori
+                $kategori = trim($data['Kategori'] ?? '');
+                $validKategori = ['transportasi', 'makan', 'akomodasi', 'kesehatan', 'perjalanan_dinas', 'lainnya'];
+                if (!in_array(strtolower($kategori), $validKategori)) {
+                    $errors[] = "Kategori '{$kategori}' tidak valid untuk Nama '{$nama}'. Kategori yang tersedia: " . implode(', ', $validKategori);
+                    continue;
+                }
+
+                // Generate no_reimbursement
+                $noReimb = 'RMB-' . date('Ymd') . '-' . str_pad($imported + 1, 3, '0', STR_PAD_LEFT);
+
+                // Create reimbursement record
+                Reimbursement::create([
+                    'no_reimbursement' => $noReimb,
+                    'karyawan_id' => $karyawan->id,
+                    'kategori' => strtolower($kategori),
+                    'tanggal_pengeluaran' => Carbon::parse($data['Tanggal Pengeluaran']),
+                    'jumlah' => (float) str_replace(['.', ','], '', $data['Jumlah']),
+                    'keterangan' => $data['Keterangan'] ?? '',
+                    'status' => 'disetujui', // Auto approve for imported data
+                    'approved_by' => auth()->id(),
+                    'approved_at' => now(),
+                ]);
+
+                $imported++;
+            }
+
+            DB::commit();
+
+            $message = "Berhasil mengimport {$imported} data reimbursement.";
+            if (count($errors) > 0) {
+                $message .= ' ' . count($errors) . ' baris dilewati.';
+            }
+
+            // Return JSON response for AJAX import
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $message,
+                    'imported' => $imported,
+                    'skipped' => count($errors),
+                    'errors' => $errors
+                ]);
+            }
+
+            return back()->with('success', $message)->with('import_errors', $errors);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gagal mengimport data: ' . $e->getMessage()
+                ], 500);
+            }
+
+            return back()->with('error', 'Gagal mengimport data: ' . $e->getMessage());
+        }
+    }
+
+    public function downloadTemplate()
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        
+        // Get sample data
+        $sampleKaryawan = Karyawan::where('status_aktif', 'aktif')->first();
+
+        // Set headers
+        $headers = ['Nama', 'Kategori', 'Tanggal Pengeluaran', 'Jumlah', 'Keterangan'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        // Add example rows
+        $examples = [
+            [
+                $sampleKaryawan ? $sampleKaryawan->nama_lengkap : 'CONTOH_NAMA',
+                'transportasi',
+                now()->format('Y-m-d'),
+                50000,
+                'Transportasi ke kantor'
+            ],
+            [
+                $sampleKaryawan ? $sampleKaryawan->nama_lengkap : 'CONTOH_NAMA',
+                'makan',
+                now()->format('Y-m-d'),
+                35000,
+                'Makan siang meeting'
+            ],
+            [
+                $sampleKaryawan ? $sampleKaryawan->nama_lengkap : 'CONTOH_NAMA',
+                'kesehatan',
+                now()->format('Y-m-d'),
+                150000,
+                'Obat-obatan'
+            ],
+        ];
+
+        $sheet->fromArray($examples, null, 'A2');
+
+        // Style headers
+        $sheet->getStyle('A1:E1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:E1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E0E0');
+
+        // Auto size columns
+        foreach (range('A', 'E') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        // Add dropdown for Kategori column
+        $validation = $sheet->getCell('B2')->getDataValidation();
+        $validation->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST);
+        $validation->setErrorStyle(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::STYLE_INFORMATION);
+        $validation->setAllowBlank(false);
+        $validation->setShowDropDown(true);
+        $validation->setFormula1('"transportasi,makan,akomodasi,kesehatan,perjalanan_dinas,lainnya"');
+        $sheet->setDataValidation('B2:B1000', $validation);
+
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $filename = 'template-import-reimbursement-' . date('YmdHis') . '.xlsx';
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+
+        $writer->save('php://output');
+        exit;
     }
 }
