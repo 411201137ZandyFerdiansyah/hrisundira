@@ -645,17 +645,17 @@ class LemburController extends Controller
 
                 $data = array_combine($header, $row);
 
-                // Find karyawan by NIK
-                $karyawan = Karyawan::where('nip', $data['NIK'])->first();
+                // Find karyawan by Nama Lengkap (bukan NIK lagi)
+                $karyawan = Karyawan::where('nama_lengkap', trim($data['Nama Karyawan']))->first();
                 if (!$karyawan) {
-                    $errors[] = "NIK {$data['NIK']} tidak ditemukan";
+                    $errors[] = "Nama Karyawan '{$data['Nama Karyawan']}' tidak ditemukan dalam database";
                     continue;
                 }
 
                 // Validate tipe hari
                 $tipeHari = strtolower($data['Tipe Hari'] ?? 'kerja');
                 if (!in_array($tipeHari, ['kerja', 'libur'])) {
-                    $errors[] = "Tipe Hari tidak valid untuk NIK {$data['NIK']}";
+                    $errors[] = "Tipe Hari tidak valid untuk '{$data['Nama Karyawan']}'";
                     continue;
                 }
 
@@ -773,33 +773,32 @@ class LemburController extends Controller
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
 
-        // Set headers
-        $headers = ['NIK', 'Nama Karyawan', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Total Jam', 'Tipe Hari', 'Multiplier', 'Total Upah', 'Status', 'Keterangan'];
+        // Set headers - menggunakan Nama Karyawan bukan NIK
+        $headers = ['Nama Karyawan', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Total Jam', 'Tipe Hari', 'Multiplier', 'Total Upah', 'Status', 'Keterangan'];
         $sheet->fromArray($headers, null, 'A1');
 
         // Add data
         $row = 2;
         foreach ($lembur as $l) {
-            $sheet->setCellValue('A' . $row, $l->karyawan->nip);
-            $sheet->setCellValue('B' . $row, $l->karyawan->nama_lengkap);
-            $sheet->setCellValue('C' . $row, $l->tanggal->format('Y-m-d'));
-            $sheet->setCellValue('D' . $row, $l->jam_mulai);
-            $sheet->setCellValue('E' . $row, $l->jam_selesai);
-            $sheet->setCellValue('F' . $row, $l->total_jam);
-            $sheet->setCellValue('G' . $row, $l->tipe_hari === 'kerja' ? 'Hari Kerja' : 'Hari Libur');
-            $sheet->setCellValue('H' . $row, $l->multiplier);
-            $sheet->setCellValue('I' . $row, $l->total_upah);
-            $sheet->setCellValue('J' . $row, $l->status);
-            $sheet->setCellValue('K' . $row, $l->keterangan);
+            $sheet->setCellValue('A' . $row, $l->karyawan->nama_lengkap);
+            $sheet->setCellValue('B' . $row, $l->tanggal->format('Y-m-d'));
+            $sheet->setCellValue('C' . $row, $l->jam_mulai);
+            $sheet->setCellValue('D' . $row, $l->jam_selesai);
+            $sheet->setCellValue('E' . $row, $l->total_jam);
+            $sheet->setCellValue('F' . $row, $l->tipe_hari === 'kerja' ? 'Hari Kerja' : 'Hari Libur');
+            $sheet->setCellValue('G' . $row, $l->multiplier);
+            $sheet->setCellValue('H' . $row, $l->total_upah);
+            $sheet->setCellValue('I' . $row, $l->status);
+            $sheet->setCellValue('J' . $row, $l->keterangan);
             $row++;
         }
 
         // Style headers
-        $sheet->getStyle('A1:K1')->getFont()->setBold(true);
-        $sheet->getStyle('A1:K1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E0E0');
+        $sheet->getStyle('A1:J1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:J1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E0E0');
 
         // Auto size columns
-        foreach (range('A', 'K') as $col) {
+        foreach (range('A', 'J') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -819,8 +818,8 @@ class LemburController extends Controller
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
 
-        // Set headers
-        $headers = ['NIK', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Tipe Hari', 'Keterangan'];
+        // Set headers - menggunakan Nama Karyawan bukan NIK
+        $headers = ['Nama Karyawan', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Tipe Hari', 'Keterangan'];
         $sheet->fromArray($headers, null, 'A1');
 
         // Get sample data
@@ -828,7 +827,7 @@ class LemburController extends Controller
 
         // Add example row
         $exampleData = [
-            $sampleKaryawan ? $sampleKaryawan->nip : 'CONTOH_NIK',
+            $sampleKaryawan ? $sampleKaryawan->nama_lengkap : 'NAMA KARYAWAN',
             now()->format('Y-m-d'),
             '18:00',
             '21:00',
