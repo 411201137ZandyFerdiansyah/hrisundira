@@ -26,7 +26,7 @@ class LandingController extends Controller
                   ->orWhereDate('tanggal_selesai', '>=', Carbon::today());
             })
             ->whereIn('target_role', ['all'])
-            ->orderByRaw("FIELD(prioritas,'urgent','tinggi','normal','rendah')")
+            ->orderByRaw("CASE prioritas WHEN 'urgent' THEN 1 WHEN 'tinggi' THEN 2 WHEN 'normal' THEN 3 WHEN 'rendah' THEN 4 ELSE 5 END")
             ->take(4)
             ->get();
 

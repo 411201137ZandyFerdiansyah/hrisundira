@@ -44,7 +44,7 @@ return new class extends Migration
                 $table->timestamps();
 
                 $table->index(['lokasi_kantor_id', 'is_active']);
-                $table->spatialIndex('location', 'geometry'); // Untuk query spatial
+                $table->index(['latitude', 'longitude']); // Untuk query lokasi
             });
         }
 

@@ -17,8 +17,9 @@ return new class extends Migration
         });
 
         // Ubah enum status jadwal_karyawan: tambah cuti_bersama
-        // MySQL: ALTER COLUMN untuk enum
-        DB::statement("ALTER TABLE jadwal_karyawan MODIFY COLUMN status ENUM('kerja','libur','cuti_bersama') NOT NULL DEFAULT 'kerja'");
+        Schema::table('jadwal_karyawan', function (Blueprint $table) {
+            $table->enum('status', ['kerja', 'libur', 'cuti_bersama'])->default('kerja')->change();
+        });
     }
 
     public function down(): void
@@ -28,6 +29,8 @@ return new class extends Migration
                 $table->dropColumn('is_fleksibel');
             }
         });
-        DB::statement("ALTER TABLE jadwal_karyawan MODIFY COLUMN status ENUM('kerja','libur') NOT NULL DEFAULT 'kerja'");
+        Schema::table('jadwal_karyawan', function (Blueprint $table) {
+            $table->enum('status', ['kerja', 'libur'])->default('kerja')->change();
+        });
     }
 };

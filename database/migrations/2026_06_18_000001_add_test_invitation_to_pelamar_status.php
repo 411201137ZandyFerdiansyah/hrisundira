@@ -9,18 +9,18 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // MySQL ALTER COLUMN untuk expand enum dengan urutan baru:
-        // applied → screening → test_invitation → test → interview → offering → hired → rejected
-        DB::statement("ALTER TABLE pelamar MODIFY COLUMN status ENUM(
-            'applied',
-            'screening',
-            'test_invitation',
-            'test',
-            'interview',
-            'offering',
-            'hired',
-            'rejected'
-        ) NOT NULL DEFAULT 'applied'");
+        Schema::table('pelamar', function (Blueprint $table) {
+            $table->enum('status', [
+                'applied',
+                'screening',
+                'test_invitation',
+                'test',
+                'interview',
+                'offering',
+                'hired',
+                'rejected',
+            ])->default('applied')->change();
+        });
 
         // Tambah kolom tanggal_test jika belum ada
         if (!Schema::hasColumn('pelamar', 'tanggal_test')) {
@@ -32,15 +32,17 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::statement("ALTER TABLE pelamar MODIFY COLUMN status ENUM(
-            'applied',
-            'screening',
-            'interview',
-            'test',
-            'offering',
-            'hired',
-            'rejected'
-        ) NOT NULL DEFAULT 'applied'");
+        Schema::table('pelamar', function (Blueprint $table) {
+            $table->enum('status', [
+                'applied',
+                'screening',
+                'interview',
+                'test',
+                'offering',
+                'hired',
+                'rejected',
+            ])->default('applied')->change();
+        });
 
         Schema::table('pelamar', function ($table) {
             $table->dropColumn('tanggal_test');

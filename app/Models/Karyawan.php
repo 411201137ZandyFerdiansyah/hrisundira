@@ -66,7 +66,8 @@ class Karyawan extends Model
     public function getTotalGajiAttribute(): float
     {
         $penghasilan = $this->gaji_pokok + $this->tunjangan_transport + $this->tunjangan_makan
-            + $this->tunjangan_jabatan + $this->tunjangan_kehadiran + $this->tunjangan_lembur;
+            + $this->tunjangan_jabatan_struktural + $this->tunjangan_jabatan_fungsional
+            + $this->tunjangan_kehadiran + $this->tunjangan_lembur;
         $potongan = $this->potongan_bpjs_kesehatan + $this->potongan_bpjs_tk;
         return $penghasilan - $potongan;
     }
