@@ -19,13 +19,9 @@
             <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fa-solid fa-user me-2 text-primary"></i>Data Karyawan</h6></div>
             <div class="card-body">
                 <div class="row g-3">
-                    <div class="col-md-6">
+                    <div class="col-md-12">
                         <label class="text-muted small">Nama Lengkap</label>
                         <div class="fw-semibold">{{ $lembur->karyawan->nama_lengkap }}</div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="text-muted small">NIP</label>
-                        <div class="fw-semibold">{{ $lembur->karyawan->nip }}</div>
                     </div>
                     <div class="col-md-6">
                         <label class="text-muted small">Departemen</label>
