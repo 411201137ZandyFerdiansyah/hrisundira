@@ -836,14 +836,19 @@ class LemburController extends Controller
         ];
         $sheet->fromArray($exampleData, null, 'A2');
 
-        // Style headers
-        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
-        $sheet->getStyle('A1:F1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E0E0');
+        // Style headers - make it more prominent
+        $headerStyle = $sheet->getStyle('A1:F1');
+        $headerStyle->getFont()->setBold(true)->setSize(11);
+        $headerStyle->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FF4472C4');
+        $headerStyle->getFont()->getColor()->setARGB('FFFFFFFF');
 
         // Auto size columns
         foreach (range('A', 'F') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
+
+        // Add instructions in comment
+        $sheet->getCell('A1')->getComment()->setText('Masukkan nama lengkap karyawan seperti di database');
 
         $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
         $filename = 'template-import-lembur-' . date('YmdHis') . '.xlsx';
