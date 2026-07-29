@@ -170,7 +170,6 @@
                         <tr>
                             <td>
                                 <div class="fw-semibold">{{ $l->karyawan->nama_lengkap }}</div>
-                                <small class="text-muted">{{ $l->karyawan->nip }}</small>
                             </td>
                             <td>{{ $l->tanggal->format('d/m/Y') }}</td>
                             <td>

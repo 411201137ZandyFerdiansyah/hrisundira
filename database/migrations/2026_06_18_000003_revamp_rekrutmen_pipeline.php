@@ -10,10 +10,12 @@ return new class extends Migration
     public function up(): void
     {
         // 1. Ubah enum status pelamar — hapus 'test', tambah 'approved', 'sk_pengangkatan'
-        DB::statement("ALTER TABLE pelamar MODIFY COLUMN status ENUM(
-            'applied','screening','test_invitation','interview',
-            'offering','approved','sk_pengangkatan','hired','rejected'
-        ) NOT NULL DEFAULT 'applied'");
+        Schema::table('pelamar', function (Blueprint $table) {
+            $table->enum('status', [
+                'applied', 'screening', 'test_invitation', 'interview',
+                'offering', 'approved', 'sk_pengangkatan', 'hired', 'rejected',
+            ])->default('applied')->change();
+        });
 
         // 2. Tambah kolom baru di pelamar
         Schema::table('pelamar', function (Blueprint $table) {
@@ -58,9 +60,11 @@ return new class extends Migration
             $table->dropColumn(['interview_confirmation','file_offering_letter','offering_status','file_sk_pengangkatan']);
         });
 
-        DB::statement("ALTER TABLE pelamar MODIFY COLUMN status ENUM(
-            'applied','screening','test_invitation','test','interview',
-            'offering','hired','rejected'
-        ) NOT NULL DEFAULT 'applied'");
+        Schema::table('pelamar', function (Blueprint $table) {
+            $table->enum('status', [
+                'applied', 'screening', 'test_invitation', 'test', 'interview',
+                'offering', 'hired', 'rejected',
+            ])->default('applied')->change();
+        });
     }
 };

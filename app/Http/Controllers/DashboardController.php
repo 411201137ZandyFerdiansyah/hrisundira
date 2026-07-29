@@ -51,7 +51,7 @@ class DashboardController extends Controller
             ->where(function($q) use ($today) {
                 $q->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', $today);
             })
-            ->orderByRaw("FIELD(prioritas, 'urgent','tinggi','normal','rendah')")
+            ->orderByRaw("CASE prioritas WHEN 'urgent' THEN 1 WHEN 'tinggi' THEN 2 WHEN 'normal' THEN 3 WHEN 'rendah' THEN 4 ELSE 5 END")
             ->take(5)
             ->get();
 
